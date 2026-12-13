@@ -3,14 +3,32 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = (project.findProperty("appVersionName") ?: "1.0.0").toString()
+val appVersionName = (project.findProperty("appVersionName") ?: "0.0.1").toString()
 val appVersionCode =
-    appVersionName.split(".").take(3).map { it.toIntOrNull() ?: 0 }.let { parts ->
+    appVersionName.substringBefore("-").split(".").take(3).map { it.toIntOrNull() ?: 0 }.let { parts ->
         val major = parts.getOrElse(0) { 1 }
         val minor = parts.getOrElse(1) { 0 }
         val patch = parts.getOrElse(2) { 0 }
-        major * 10000 + minor * 100 + patch
+        (major * 10000 + minor * 100 + patch).also { computed ->
+            require(computed > 0) { "appVersionName must produce a positive versionCode" }
+        }
     }
+
+val releaseSigningVariables =
+    listOf(
+        "ANDROID_KEYSTORE_PATH",
+        "ANDROID_KEYSTORE_PASSWORD",
+        "ANDROID_KEY_ALIAS",
+        "ANDROID_KEY_PASSWORD",
+    ).associateWith { System.getenv(it)?.takeIf { value -> value.isNotBlank() } }
+val hasReleaseSigning = releaseSigningVariables.values.any { it != null }
+if (hasReleaseSigning) {
+    val missing = releaseSigningVariables.filterValues { it == null }.keys
+    require(missing.isEmpty()) { "Missing release signing environment variables: ${missing.joinToString()}" }
+    require(file(releaseSigningVariables.getValue("ANDROID_KEYSTORE_PATH")!!).isFile) {
+        "ANDROID_KEYSTORE_PATH must point to an existing keystore file"
+    }
+}
 
 android {
     namespace = "dev.chralpha.pixelxsim"
@@ -25,8 +43,20 @@ android {
         versionName = appVersionName
     }
 
+    if (hasReleaseSigning) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseSigningVariables.getValue("ANDROID_KEYSTORE_PATH")!!)
+            storePassword = releaseSigningVariables.getValue("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = releaseSigningVariables.getValue("ANDROID_KEY_ALIAS")
+            keyPassword = releaseSigningVariables.getValue("ANDROID_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // Daemon & broker use reflection against hidden system services; keep entry points intact.
             isMinifyEnabled = false
             proguardFiles(
