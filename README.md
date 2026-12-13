@@ -35,3 +35,11 @@ Kotlin formatting can be checked with:
 ```bash
 mise x -- ktlint "core/src/**/*.kt" "daemon/src/**/*.kt" "app/src/**/*.kt"
 ```
+
+## Acknowledgments
+
+- [Shizuku](https://github.com/RikkaApps/Shizuku) — ADB-based privileged service architecture.
+- [Pixel IMS](https://github.com/kyujin-cho/pixel-volte-patch) — CarrierConfig overrides and IMS feature enablement.
+- [kszaq](https://github.com/kyujin-cho/pixel-volte-patch/pull/45#issuecomment-1461755841) — The roaming data SIM workaround for Backup Calling.
+- [vbabaytsev](https://github.com/kyujin-cho/pixel-volte-patch/issues/136#issuecomment-1761335550) and [fillwithjoy1](https://github.com/kyujin-cho/pixel-volte-patch/discussions/272) — Early findings and practical guidance on enabling Backup Calling.
+- [Backup Calling Fixer for Pixel](https://github.com/KangweiZhu/Backup-Calling-Fixer-for-Pixel) by KangweiZhu — Investigation of Pixel-specific VPN interference with IWLAN and the re-registration workaround.
