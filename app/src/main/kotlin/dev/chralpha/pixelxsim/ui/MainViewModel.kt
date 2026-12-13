@@ -1,0 +1,200 @@
+package dev.chralpha.pixelxsim.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.chralpha.pixelxsim.adb.AdbMdnsDiscovery
+import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
+import dev.chralpha.pixelxsim.adb.WirelessAdbActivator
+import dev.chralpha.pixelxsim.adb.WirelessCommandBuilder
+import dev.chralpha.pixelxsim.adb.WirelessPairingService
+import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
+import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
+import dev.chralpha.pixelxsim.daemon.IXsimDaemon
+import dev.chralpha.pixelxsim.ipc.DaemonConnectionHolder
+import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class DashboardState(
+    val connection: DaemonConnectionState = DaemonConnectionState.Disconnected,
+    val snapshot: DaemonSnapshot? = null,
+    val endpoint: ResolvedEndpoint? = null,
+    val events: List<String> = emptyList(),
+    val error: String? = null,
+    val busy: Boolean = false,
+)
+
+class MainViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
+    private val discovery = AdbMdnsDiscovery(application)
+    private val activator = WirelessAdbActivator(application)
+    private val mutableState = MutableStateFlow(DashboardState())
+    val state: StateFlow<DashboardState> = mutableState.asStateFlow()
+    private var foreground = false
+
+    init {
+        viewModelScope.launch {
+            DaemonConnectionHolder.state.collect { connection ->
+                mutableState.value = mutableState.value.copy(connection = connection)
+                if (connection is DaemonConnectionState.Connected) refresh()
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                if (foreground && mutableState.value.connection is DaemonConnectionState.Connected) refresh()
+                delay(4_000)
+            }
+        }
+        discoverConnectEndpoint()
+    }
+
+    fun setForeground(value: Boolean) {
+        foreground = value
+        if (value) refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            runAction {
+                val daemon = connectedDaemon() ?: return@runAction
+                val snapshot = StatusJsonCodec.decodeSnapshot(daemon.getStatusJson())
+                val events =
+                    StatusJsonCodec.decodeEvents(daemon.getRecentEventsJson()).takeLast(60).map {
+                        "${it.timestampMs} ${it.op}${it.subId?.let { id -> " sub=$id" } ?: ""}: ${it.detail}"
+                    }
+                mutableState.value = mutableState.value.copy(snapshot = snapshot, events = events)
+            }
+        }
+    }
+
+    fun fixAll() = daemonAction { it.runFixAll() }
+
+    fun kickIwlan() = daemonAction { it.runKickIwlan() }
+
+    fun toggleWatchdog(enabled: Boolean) =
+        daemonAction {
+            it.setWatchdogEnabled(enabled)
+            ""
+        }
+
+    fun toggleGoogleVpnExclusion(excluded: Boolean) =
+        daemonAction {
+            it.setIwlanVpnExcluded(excluded)
+            ""
+        }
+
+    fun toggleSubSwitches(
+        subId: Int,
+        autoData: Boolean,
+        crossSim: Boolean,
+    ) = daemonAction {
+        it.setSubSwitches(subId, autoData, crossSim)
+        ""
+    }
+
+    fun stopDaemon() =
+        daemonAction {
+            it.shutdown()
+            ""
+        }
+
+    fun startWireless(
+        host: String = state.value.endpoint?.host ?: "",
+        port: Int = state.value.endpoint?.port ?: -1,
+    ) {
+        viewModelScope.launch {
+            runAction {
+                require(host.isNotBlank() && port in 1..65535) { "Invalid wireless debugging endpoint" }
+                activator.startDaemon(host, port).getOrThrow()
+                refresh()
+            }
+        }
+    }
+
+    fun pairManually(
+        host: String,
+        port: Int,
+        code: String,
+        connectionEndpoint: ResolvedEndpoint?,
+    ) {
+        viewModelScope.launch {
+            runAction {
+                activator.pair(host, port, code).getOrThrow()
+                val endpoint =
+                    connectionEndpoint ?: discovery.discover(AdbMdnsDiscovery.CONNECT_SERVICE, 15_000)
+                        ?: error("Wireless ADB connection endpoint was not found")
+                activator.startDaemon(endpoint.host, endpoint.port).getOrThrow()
+            }
+        }
+    }
+
+    fun startPairingService() {
+        val intent = android.content.Intent(getApplication(), WirelessPairingService::class.java)
+        androidx.core.content.ContextCompat
+            .startForegroundService(getApplication(), intent)
+    }
+
+    fun usbCommand(): String =
+        WirelessCommandBuilder.buildUsbAdbCommand(
+            getApplication<Application>().packageName,
+            android.os.Process.myUid() / 100_000,
+            getApplication<Application>()
+                .packageManager
+                .getPackageInfo(getApplication<Application>().packageName, 0)
+                .longVersionCode
+                .toInt(),
+        )
+
+    fun reconnect() {
+        viewModelScope.launch {
+            runAction {
+                DaemonConnectionHolder.probeRunningDaemon()
+                check(DaemonConnectionHolder.awaitConnected()) { "Daemon did not connect" }
+            }
+        }
+    }
+
+    private fun discoverConnectEndpoint() {
+        viewModelScope.launch {
+            while (true) {
+                if (mutableState.value.connection is DaemonConnectionState.Disconnected) {
+                    val endpoint = discovery.discover(AdbMdnsDiscovery.CONNECT_SERVICE, 7_000)
+                    mutableState.value = mutableState.value.copy(endpoint = endpoint)
+                } else {
+                    mutableState.value = mutableState.value.copy(endpoint = null)
+                    delay(2_000)
+                }
+            }
+        }
+    }
+
+    private fun daemonAction(action: (IXsimDaemon) -> String) {
+        viewModelScope.launch { runAction { action(connectedDaemon() ?: error("Daemon is disconnected")) } }
+    }
+
+    private fun connectedDaemon(): IXsimDaemon? =
+        (mutableState.value.connection as? DaemonConnectionState.Connected)?.daemon
+
+    private suspend fun runAction(block: suspend () -> Unit) {
+        mutableState.value = mutableState.value.copy(busy = true, error = null)
+        try {
+            withContext(Dispatchers.IO) { block() }
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(error = failure.message ?: failure.javaClass.simpleName)
+        } finally {
+            mutableState.value = mutableState.value.copy(busy = false)
+        }
+    }
+
+    override fun onCleared() {
+        discovery.close()
+        super.onCleared()
+    }
+}
