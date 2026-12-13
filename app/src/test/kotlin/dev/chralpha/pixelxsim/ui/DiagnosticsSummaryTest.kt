@@ -42,9 +42,21 @@ class DiagnosticsSummaryTest {
         true,
         1,
         subs = listOf(data, calling),
+        confirmedCallingSubId = calling.subId,
         vpns = vpns,
         vpnByGoogleExcludesIwlan = googleExcluded,
     )
+
+    @Test
+    fun diagnosticsOnlyUseConfirmedCallingSim() {
+        val pair = snapshot()
+        val extra = SimStatus(3, 2, "Other", false, crossSimEnabled = false)
+        val three = pair.copy(subs = listOf(extra) + pair.subs)
+        val report = DiagnosticsSummary.evaluate(three)
+        assertTrue(report.healthy)
+        assertEquals("Calling", report.callingSimName)
+        assertEquals(null, DiagnosticsSummary.evaluate(three.copy(confirmedCallingSubId = null)).callingSimName)
+    }
 
     @Test
     fun healthyCrossSimAndWifiHaveNoProblems() {

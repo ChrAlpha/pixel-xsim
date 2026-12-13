@@ -25,6 +25,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +134,16 @@ private fun PixelXsimApp(viewModel: MainViewModel = viewModel()) {
             viewModel.setForeground(false)
         }
     }
+    if (state.uninstallReady) {
+        val failure = stringResource(R.string.uninstall_failed)
+        LaunchedEffect(Unit) {
+            val result =
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_DELETE, "package:${context.packageName}".toUri()))
+                }
+            viewModel.uninstallHandled(if (result.isFailure) failure else null)
+        }
+    }
     MaterialTheme(colorScheme = colorScheme) {
         Scaffold(topBar = {
             TopAppBar(
@@ -172,6 +183,12 @@ private fun PixelXsimApp(viewModel: MainViewModel = viewModel()) {
                 onStartWireless = { endpoint -> viewModel.startWireless(endpoint.host, endpoint.port) },
                 onReconnect = viewModel::reconnect,
                 usbCommand = viewModel.usbCommand(),
+                onConfirmPair = viewModel::confirmPair,
+                onNetworkSettings = { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) },
+                onRestore = viewModel::restoreChanges,
+                onReset = viewModel::resetCarrierConfig,
+                onUninstall = viewModel::prepareUninstall,
+                onDismissRecovery = viewModel::dismissRecovery,
                 onFixAll = viewModel::fixAll,
                 onKick = viewModel::kickIwlan,
                 onWatchdog = viewModel::toggleWatchdog,
