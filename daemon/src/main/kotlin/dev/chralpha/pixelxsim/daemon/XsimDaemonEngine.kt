@@ -5,7 +5,6 @@ import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealAction
 import dev.chralpha.pixelxsim.core.model.HealEvent
-import dev.chralpha.pixelxsim.core.model.ImsTech
 import dev.chralpha.pixelxsim.core.model.IwlanSubState
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 import dev.chralpha.pixelxsim.core.model.Setting
@@ -207,8 +206,9 @@ class XsimDaemonEngine(
 
     /**
      * Observes the device. The light probe (Binder calls only) always runs; the detail probe (forks and large
-     * reads) runs when [detailRequested], when it has not run yet or is stale, when a light-probe key fact changed,
-     * or while the confirmed calling SIM depends on iwlan. Otherwise the last detail is reused.
+     * reads) runs when [detailRequested], when it has not run yet or is stale, or when a light-probe key fact changed.
+     * Otherwise the last detail is reused: losing the iwlan tunnel surfaces as an IMS registration or technology
+     * change, and battery matters more here than how soon the tunnel state is re-read.
      */
     private fun observe(detailRequested: Boolean): DaemonSnapshot {
         val now = nowMsFn()
@@ -241,13 +241,9 @@ class XsimDaemonEngine(
                 subs.map { Triple(it.subId, it.imsRegistered, it.imsTechCode) },
                 subs.firstOrNull { it.isDefaultData }?.roaming,
             )
-        val calling = subs.firstOrNull { it.subId == pair?.calling }
         val previous = detail
         val current =
-            if (detailRequested ||
-                previous == null ||
-                previous.key != key ||
-                calling?.registeredOverCellular() == false ||
+            if (detailRequested || previous == null || previous.key != key ||
                 now - previous.atMs >= DETAIL_MAX_AGE_MS
             ) {
                 probeDetail(key, subs, now).also { detail = it }
@@ -284,10 +280,6 @@ class XsimDaemonEngine(
             ),
         )
     }
-
-    /** Registered over a cellular technology, so readiness does not depend on iwlan or the ePDG tunnel. */
-    private fun SimStatus.registeredOverCellular() =
-        imsRegistered == true && ImsTech.fromCode(imsTechCode) in setOf(ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G)
 
     private fun probeDetail(
         key: DetailKey,

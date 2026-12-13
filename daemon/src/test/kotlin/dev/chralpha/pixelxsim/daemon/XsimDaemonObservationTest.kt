@@ -87,11 +87,12 @@ class XsimDaemonObservationTest {
         device.radio[2] = RadioState(roaming = true)
         assertEquals(0, device.iteration(engine))
 
-        // The calling SIM depends on iwlan while it is not registered or registered over Wi-Fi or Cross-SIM.
-        val iwlanDependent = listOf(ImsTech.UNKNOWN, ImsTech.CROSS_SIM, ImsTech.WIFI)
-        for (tech in iwlanDependent) {
+        // Registration changes of the calling SIM re-read the detail once; steady states, including the core
+        // roaming scenario over Cross-SIM and an unregistered SIM, reuse it.
+        for (tech in listOf(ImsTech.UNKNOWN, ImsTech.CROSS_SIM, ImsTech.WIFI)) {
             device.ims[2] = (tech != ImsTech.UNKNOWN) to tech.code
-            repeat(2) { assertEquals(2, device.iteration(engine)) }
+            assertEquals(2, device.iteration(engine))
+            repeat(3) { assertEquals(0, device.iteration(engine)) }
         }
         device.ims[2] = true to ImsTech.LTE.code
         assertEquals(2, device.iteration(engine))
@@ -234,12 +235,16 @@ class XsimDaemonObservationTest {
         repeat(2) { device.iteration(engine) }
         assertEquals(2, alerts.size)
 
-        // Registered over Cross-SIM with the carrier tunnel down; two observations a minute apart suffice.
+        // Registered over Cross-SIM with the carrier tunnel down: only the detail probe sees the tunnel, so the
+        // state counts once that detail is next read (here when it goes stale), then alerts a minute later.
         device.iwlan =
             "---- IwlanDataServiceProvider[1] ----\nsubID: 2\nisNetworkConnected: true\n" +
             "Has ePDG connected for normal session: false"
-        device.iteration(engine)
-        now += 40_000
+        assertEquals(0, device.iteration(engine))
+        assertEquals(2, alerts.size)
+        now += 15 * 60_000L
+        assertEquals(2, device.iteration(engine))
+        now += 60_000
         device.iteration(engine)
         assertEquals(StatusAlert(StatusAlert.Kind.DEGRADED, 2, "calling", now, ImsTech.CROSS_SIM.code), alerts.last())
     }

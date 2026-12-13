@@ -21,14 +21,8 @@
   <string name="cancel">Cancel</string>
   <string name="done">Done</string>
   <string name="back">Back</string>
-  <string name="refresh">Refresh</string>
   <string name="details">Details</string>
-  <string name="copy">Copy</string>
-  <string name="copied">Copied</string>
-  <string name="share">Share</string>
   <string name="unknown_value">—</string>
-  <string name="on">On</string>
-  <string name="off">Off</string>
   <string name="updated_just_now">Updated just now</string>
   <string name="updated_ago">Updated %1$s</string>
   <string name="sim_label">%1$s · SIM %2$d</string>
@@ -116,7 +110,7 @@
   <string name="event_restore_setting">Restored %1$s</string>
   <string name="event_set_switches">Changed calling switches</string>
   <string name="event_vpn_exclusion">Updated the VPN exclusion</string>
-  <string name="event_watchdog">Automatic repair hit an error</string>
+  <string name="event_watchdog">Status check failed</string>
   <string name="event_unknown">Daemon event</string>
   <string name="event_failed">Failed</string>
 </resources>

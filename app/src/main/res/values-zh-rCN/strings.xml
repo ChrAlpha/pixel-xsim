@@ -21,14 +21,8 @@
   <string name="cancel">取消</string>
   <string name="done">完成</string>
   <string name="back">返回</string>
-  <string name="refresh">刷新</string>
   <string name="details">详情</string>
-  <string name="copy">复制</string>
-  <string name="copied">已复制</string>
-  <string name="share">分享</string>
   <string name="unknown_value">—</string>
-  <string name="on">开启</string>
-  <string name="off">关闭</string>
   <string name="updated_just_now">刚刚更新</string>
   <string name="updated_ago">%1$s更新</string>
   <string name="sim_label">%1$s · SIM %2$d</string>
@@ -115,7 +109,7 @@
   <string name="event_restore_setting">已恢复%1$s</string>
   <string name="event_set_switches">已修改通话开关</string>
   <string name="event_vpn_exclusion">已更新 VPN 排除项</string>
-  <string name="event_watchdog">自动修复出错</string>
+  <string name="event_watchdog">状态检查失败</string>
   <string name="event_unknown">守护进程事件</string>
   <string name="event_failed">失败</string>
 </resources>
