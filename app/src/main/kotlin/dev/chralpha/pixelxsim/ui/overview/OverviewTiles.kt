@@ -167,7 +167,14 @@ private fun DataTile(
             TileValue(stringResource(R.string.role_unassigned))
         } else {
             TileValue(sim.displayName)
-            sim.operatorName?.takeIf { it.isNotBlank() }?.let { TileLine(it) }
+            sim.operatorName
+                ?.takeIf {
+                    it.isNotBlank() &&
+                        !it.equals(
+                            sim.displayName,
+                            ignoreCase = true,
+                        )
+                }?.let { TileLine(it) }
             RadioLine(sim)
             if (sim.roaming == true) StatusChip(stringResource(R.string.overview_roaming), Tone.WARNING)
         }

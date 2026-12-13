@@ -133,6 +133,8 @@ private class WindowedTimeline(
     /** The window reaches back to the daemon's start rather than its full length. */
     val sinceStart: Boolean,
     val summary: TimelineSummary,
+    /** Lanes start at the first observation inside the window; nothing was observed before it. */
+    val lanesFromMs: Long,
     val lanes: Map<Lane, List<LaneSegment>>,
 )
 
@@ -143,13 +145,15 @@ private fun windowedTimeline(
     nowMs: Long,
 ): WindowedTimeline {
     val from = window.startMs(nowMs, daemonStartMs)
+    val lanesFrom = maxOf(from, timeline.firstOrNull()?.atMs ?: from).coerceAtMost(nowMs)
     return WindowedTimeline(
         window = window,
         fromMs = from,
         toMs = nowMs,
         sinceStart = from == daemonStartMs,
         summary = TimelineAnalysis.summarize(timeline, from, nowMs),
-        lanes = Lane.entries.associateWith { TimelineAnalysis.segments(timeline, it, from, nowMs) },
+        lanesFromMs = lanesFrom,
+        lanes = Lane.entries.associateWith { TimelineAnalysis.segments(timeline, it, lanesFrom, nowMs) },
     )
 }
 
@@ -174,7 +178,13 @@ private fun ActivityContent(
         if (timeline.isNotEmpty()) {
             item(key = "summary") { SummaryCard(windowed, now, Modifier.padding(bottom = 12.dp)) }
             item(key = "timeline") {
-                TimelineCard(windowed.lanes, windowed.fromMs, windowed.toMs, zone, Modifier.padding(bottom = 12.dp))
+                TimelineCard(
+                    windowed.lanes,
+                    windowed.lanesFromMs,
+                    windowed.toMs,
+                    zone,
+                    Modifier.padding(bottom = 12.dp),
+                )
             }
         }
     }

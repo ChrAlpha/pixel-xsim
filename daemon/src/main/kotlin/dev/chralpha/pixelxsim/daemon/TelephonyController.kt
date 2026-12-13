@@ -50,7 +50,10 @@ interface TelephonyBackend {
     fun getImsRegTechnology(subId: Int): Int
 
     /** Never throws; failures read as unknown. */
-    fun readRadioState(subId: Int): RadioState
+    fun readRadioState(
+        subId: Int,
+        slotIndex: Int,
+    ): RadioState
 
     fun readIwlanDump(): String
 
@@ -228,24 +231,40 @@ class AndroidTelephonyBackend(
             ) as Int
         }.getOrDefault(-1)
 
-    override fun readRadioState(subId: Int): RadioState {
+    override fun readRadioState(
+        subId: Int,
+        slotIndex: Int,
+    ): RadioState {
         val tel =
             runCatching { service("phone", "com.android.internal.telephony.ITelephony") }.getOrNull()
                 ?: return RadioState()
+        val pkg = "com.android.shell"
+
+        fun call(
+            method: String,
+            vararg args: Any?,
+        ) = runCatching { HiddenApiReflector.invokeCompat(tel, method, *args) }.getOrNull()
         // Renouncing location access skips the location check (and its app-op note) on every probe. The sanitized
         // state drops the network operator name, which comes from the subscription's carrier name instead.
-        val pkg = "com.android.shell"
+        // Android 16 reads ServiceState by slot; earlier releases by subscription.
         val state =
-            runCatching {
-                HiddenApiReflector.invokeCompat(tel, "getServiceStateForSubscriber", subId, true, true, pkg, null)
-            }.recoverCatching {
-                HiddenApiReflector.invokeCompat(tel, "getServiceStateForSubscriber", subId, pkg, null)
-            }.getOrNull()
-        val signal = runCatching { HiddenApiReflector.invokeCompat(tel, "getSignalStrength", subId) }.getOrNull()
+            slotIndex.takeIf { it >= 0 }?.let { call("getServiceStateForSlot", it, true, true, pkg, null) }
+                ?: call("getServiceStateForSubscriber", subId, true, true, pkg, null)
+                ?: call("getServiceStateForSubscriber", subId, pkg, null)
+        val signal = call("getSignalStrength", subId)
         return RadioState(
             roaming = read(state, "getRoaming") as? Boolean,
-            dataNetworkType = read(state, "getDataNetworkType") as? Int ?: 0,
-            voiceNetworkType = read(state, "getVoiceNetworkType") as? Int ?: 0,
+            dataNetworkType =
+                (read(state, "getDataNetworkType") ?: call("getDataNetworkTypeForSubscriber", subId, pkg, null)) as? Int
+                    ?: 0,
+            voiceNetworkType =
+                (
+                    read(
+                        state,
+                        "getVoiceNetworkType",
+                    ) ?: call("getVoiceNetworkTypeForSubscriber", subId, pkg, null)
+                ) as? Int
+                    ?: 0,
             signalLevel = read(signal, "getLevel") as? Int,
         )
     }

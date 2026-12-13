@@ -80,7 +80,10 @@ internal class FakeDevice :
 
     override fun getImsRegTechnology(subId: Int) = ims[subId]?.second ?: -1
 
-    override fun readRadioState(subId: Int) = radio[subId] ?: RadioState()
+    override fun readRadioState(
+        subId: Int,
+        slotIndex: Int,
+    ) = radio[subId] ?: RadioState()
 
     override fun readIwlanDump(): String {
         dumps++

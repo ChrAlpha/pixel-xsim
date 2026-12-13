@@ -217,7 +217,7 @@ class XsimDaemonEngine(
         val pair = config.validate(defaultId, active)
         val subs =
             active.map { meta ->
-                val radio = backend.readRadioState(meta.subId)
+                val radio = backend.readRadioState(meta.subId, meta.slotIndex)
                 SimStatus(
                     meta.subId,
                     meta.slotIndex,

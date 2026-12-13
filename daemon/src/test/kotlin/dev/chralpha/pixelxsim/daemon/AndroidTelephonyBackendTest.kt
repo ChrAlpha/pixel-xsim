@@ -111,6 +111,46 @@ class AndroidTelephonyBackendTest {
         ) = ServiceState(false)
     }
 
+    /** Android 16: ServiceState by slot. */
+    class SlotTelephony {
+        var args: List<Any?>? = null
+
+        fun getServiceStateForSlot(
+            slotIndex: Int,
+            renounceFineLocationAccess: Boolean,
+            renounceCoarseLocationAccess: Boolean,
+            callingPackage: String,
+            callingFeatureId: String?,
+        ): ServiceState {
+            args =
+                listOf(
+                    slotIndex,
+                    renounceFineLocationAccess,
+                    renounceCoarseLocationAccess,
+                    callingPackage,
+                    callingFeatureId,
+                )
+            return ServiceState(false)
+        }
+
+        fun getSignalStrength(subId: Int) = SignalStrength()
+    }
+
+    /** No ServiceState access, but the per-subscription network type calls answer. */
+    class TypesOnlyTelephony {
+        fun getDataNetworkTypeForSubscriber(
+            subId: Int,
+            callingPackage: String,
+            callingFeatureId: String?,
+        ) = 13
+
+        fun getVoiceNetworkTypeForSubscriber(
+            subId: Int,
+            callingPackage: String,
+            callingFeatureId: String?,
+        ) = 13
+    }
+
     class DeniedTelephony {
         fun getServiceStateForSubscriber(
             subId: Int,
@@ -121,16 +161,28 @@ class AndroidTelephonyBackendTest {
         fun getSignalStrength(subId: Int): SignalStrength = throw SecurityException("denied")
     }
 
-    @Test fun radioStateRenouncesLocationAndFallsBackToUnknown() {
+    @Test fun radioStateReadsBySlotOrSubscriptionRenouncesLocationAndFallsBackToUnknown() {
         val telephony = Telephony()
-        assertEquals(RadioState(true, 20, 13, 3), AndroidTelephonyBackend { _, _ -> telephony }.readRadioState(7))
+        assertEquals(RadioState(true, 20, 13, 3), AndroidTelephonyBackend { _, _ -> telephony }.readRadioState(7, 1))
         assertEquals(listOf(7, true, true, "com.android.shell", null), telephony.args)
+        val slot = SlotTelephony()
+        assertEquals(RadioState(false, 20, 13, 3), AndroidTelephonyBackend { _, _ -> slot }.readRadioState(7, 1))
+        assertEquals(listOf(1, true, true, "com.android.shell", null), slot.args)
         assertEquals(
             RadioState(false, 20, 13, null),
-            AndroidTelephonyBackend { _, _ -> LegacyTelephony() }.readRadioState(7),
+            AndroidTelephonyBackend { _, _ -> LegacyTelephony() }.readRadioState(7, 1),
         )
-        assertEquals(RadioState(), AndroidTelephonyBackend { _, _ -> DeniedTelephony() }.readRadioState(7))
-        assertEquals(RadioState(), AndroidTelephonyBackend { _, _ -> error("phone unavailable") }.readRadioState(7))
+        assertEquals(
+            RadioState(null, 13, 13, null),
+            AndroidTelephonyBackend {
+                _,
+                _,
+                ->
+                TypesOnlyTelephony()
+            }.readRadioState(7, 1),
+        )
+        assertEquals(RadioState(), AndroidTelephonyBackend { _, _ -> DeniedTelephony() }.readRadioState(7, 1))
+        assertEquals(RadioState(), AndroidTelephonyBackend { _, _ -> error("phone unavailable") }.readRadioState(7, 1))
     }
 
     class SubscriptionInfo(
