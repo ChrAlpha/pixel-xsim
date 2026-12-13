@@ -48,6 +48,7 @@ object XsimDaemon {
                 versionCode = version,
                 startTimeMs = startTimeMs,
                 onShutdown = { mainLooper.quitSafely() },
+                onAlert = publisher::alert,
             )
         val binder =
             object : IXsimDaemon.Stub() {
@@ -89,6 +90,10 @@ object XsimDaemon {
                 override fun restoreChanges() = engine.restoreChanges(Binder.getCallingUid())
 
                 override fun resetCarrierConfig(subId: Int) = engine.resetCarrierConfig(Binder.getCallingUid(), subId)
+
+                override fun refreshStatus() = engine.refreshStatus(Binder.getCallingUid())
+
+                override fun getTimelineJson(sinceMs: Long) = engine.getTimelineJson(Binder.getCallingUid(), sinceMs)
 
                 override fun shutdown() = engine.shutdown(Binder.getCallingUid())
             }

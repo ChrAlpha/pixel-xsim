@@ -1,0 +1,59 @@
+<resources>
+  <string name="setup_title">设置 Pixel XSIM</string>
+  <string name="setup_intro">Pixel XSIM 借助一个在本机以 ADB shell 权限运行的小型守护进程维持备用通话。无需 root：通过无线调试启动它，手机每次重启后需再次启动。</string>
+
+  <!-- Step marks, read by screen readers -->
+  <string name="setup_step_number">第 %1$d 步</string>
+  <string name="setup_step_done">已完成</string>
+  <string name="setup_step_current">当前步骤</string>
+  <string name="setup_step_upcoming">未开始</string>
+
+  <!-- Step 1: permissions -->
+  <string name="setup_permissions_title">允许网络和通知</string>
+  <string name="setup_permissions_body">本地网络权限用于在本机查找无线调试，通知用于输入配对码。</string>
+  <string name="setup_permissions_done">网络和通知权限已授予</string>
+  <string name="setup_permissions_action">授予权限</string>
+
+  <!-- Step 2: Wireless debugging -->
+  <string name="setup_wireless_title">开启无线调试</string>
+  <string name="setup_wireless_body">连接 Wi-Fi。在“设置 › 关于手机”中连续点按“版本号”7 次以开启开发者选项，然后开启“无线调试”。</string>
+  <string name="setup_wireless_done">无线调试已开启。</string>
+  <string name="setup_wireless_action">打开无线调试</string>
+
+  <!-- Step 3: pairing -->
+  <string name="setup_pair_title">配对本机</string>
+  <string name="setup_pair_body">只需配对一次。点按“使用配对码配对”，在无线调试中选择“使用配对码配对设备”，然后在 Pixel XSIM 的通知中输入 6 位配对码。配对完成后守护进程会自动启动。</string>
+  <string name="setup_pair_action">使用配对码配对</string>
+  <string name="setup_pair_manual_action">手动配对</string>
+
+  <!-- Step 4: start -->
+  <string name="setup_start_title">启动守护进程</string>
+  <string name="setup_start_body">配对完成后会自动启动。之后（例如手机重启后）可在这里启动。</string>
+  <string name="setup_start_action">在 %1$s:%2$d 上启动</string>
+  <string name="setup_start_searching">正在查找无线调试…</string>
+  <string name="setup_start_needs_permission">请先在第 1 步授予权限，以便 Pixel XSIM 查找无线调试。</string>
+
+  <!-- Other ways to start -->
+  <string name="setup_other_title">其他启动方式</string>
+  <string name="setup_usb_title">通过 USB 启动</string>
+  <string name="setup_usb_summary">在电脑上运行一条 adb 命令</string>
+  <string name="setup_usb_body">开启 USB 调试，将手机连接到可信任的电脑，然后运行：</string>
+  <string name="setup_usb_copy">复制命令</string>
+  <string name="setup_usb_clip_label">Pixel XSIM USB 命令</string>
+  <string name="setup_usb_connect">已运行，立即连接</string>
+  <string name="setup_reconnect_title">重新连接运行中的守护进程</string>
+  <string name="setup_reconnect_summary">连接到已在运行的守护进程</string>
+  <string name="setup_expanded">已展开</string>
+  <string name="setup_collapsed">已收起</string>
+
+  <!-- Manual pairing -->
+  <string name="setup_manual_title">手动配对</string>
+  <string name="setup_manual_body">在无线调试中点按“使用配对码配对设备”，然后填写其中显示的信息。</string>
+  <string name="setup_manual_pairing_address">配对 IP 地址和端口</string>
+  <string name="setup_manual_connection_address">连接 IP 地址和端口（可选）</string>
+  <string name="setup_manual_connection_hint">仅在网络发现受阻时需要，显示在无线调试页面顶部。</string>
+  <string name="setup_manual_error_pairing">请输入 IP 地址和端口，例如 192.168.1.5:41234</string>
+  <string name="setup_manual_error_code">请输入完整的 6 位配对码</string>
+  <string name="setup_manual_error_connection">请输入有效的 IP 地址和端口，或留空</string>
+  <string name="setup_manual_confirm">配对</string>
+</resources>

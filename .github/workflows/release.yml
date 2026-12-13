@@ -54,7 +54,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: "17093898"
-          packages: "platforms;android-37.0 build-tools;37.0.0 platform-tools"
+          packages: "platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0 platform-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

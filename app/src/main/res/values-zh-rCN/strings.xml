@@ -1,62 +1,9 @@
 <resources>
   <string name="app_name">Pixel XSIM</string>
-  <string name="refresh">刷新</string>
-  <string name="developer_options">开发者选项</string>
-  <string name="disconnected">Daemon 未连接</string>
-  <string name="connected">Daemon 已连接</string>
-  <string name="activation_guide">请启用开发者选项和无线调试。完成配对后，可使用设备的无线 ADB 授权启动本地 daemon。</string>
-  <string name="grant_permissions">授予网络和通知权限</string>
-  <string name="start_daemon_endpoint">启动 Daemon（%1$s:%2$d）</string>
-  <string name="pair_wireless">通过无线调试配对</string>
-  <string name="manual_pair">手动配对</string>
-  <string name="start_usb">通过 USB ADB 启动</string>
-  <string name="reconnect_daemon">重新连接运行中的 Daemon</string>
-  <string name="wireless_pairing_hint">打开“设置 → 开发者选项 → 无线调试 → 使用配对码配对设备”。请通过配对通知输入配对码。</string>
-  <string name="backup_calling_healthy">备用通话状态正常</string>
-  <string name="backup_calling_needs_attention">备用通话需要处理</string>
-  <string name="calling_data_sim">通话 SIM：%1$s · 数据 SIM：%2$s · IMS：%3$s</string>
-  <string name="version_mismatch">Daemon 版本 %1$d 与应用版本 %2$d 不一致</string>
-  <string name="restart_daemon">重启 Daemon</string>
-  <string name="fix_all">立即修复所有问题</string>
-  <string name="kick_iwlan">重新触发 iwlan</string>
-  <string name="daemon_identity">PID %1$d · UID %2$d</string>
-  <string name="sim_cards">SIM 卡</string>
-  <string name="vpn_iwlan">VPN 与 iwlan</string>
-  <string name="covers_system_uid">覆盖系统 UID 1000</string>
-  <string name="google_vpn_exclusion">将 iwlan 从 Google VPN 排除</string>
-  <string name="third_party_vpn_tip">如果第三方 VPN 覆盖 UID 1000，请在其绕过或排除列表中加入 com.google.android.iwlan。</string>
-  <string name="daemon_event_log">Daemon 与事件日志</string>
-  <string name="watchdog">自动修复 Watchdog</string>
-  <string name="daemon_health">健康状态：%1$s · 恢复次数：%2$d</string>
-  <string name="stop_daemon">停止 Daemon</string>
-  <string name="data_role">数据 SIM</string>
-  <string name="calling_role">通话 SIM</string>
-  <string name="sim_slot_sub">卡槽 %1$d · 订阅 %2$d</string>
-  <string name="force_home_status">force_home_network_bool：%1$s</string>
-  <string name="missing_carrier_keys">缺失 CarrierConfig 项：%1$s</string>
-  <string name="ims_technology">IMS 技术代码：%1$d</string>
-  <string name="auto_data_switch">自动切换数据</string>
-  <string name="cross_sim">跨 SIM 通话</string>
-  <string name="iwlan_state">iwlan 网络：%1$b · ePDG 隧道：%2$b · IKE 网络：%3$s</string>
-  <string name="copy_command">复制命令</string>
-  <string name="copy_log">复制日志</string>
-  <string name="host_port">配对地址 host:port</string>
-  <string name="connection_host_port_optional">连接地址 host:port（mDNS 不可用时填写）</string>
-  <string name="error_invalid_pair_address">请输入有效的配对地址 host:port 和 6 位配对码。</string>
-  <string name="error_invalid_connection_address">请输入有效的连接地址 host:port。</string>
+
+  <!-- Wireless Debugging pairing service -->
   <string name="pairing_code">6 位配对码</string>
   <string name="submit_code">提交配对码</string>
-  <string name="cancel">取消</string>
-  <string name="problem_data_force_home">数据 SIM 缺少 force_home_network_bool</string>
-  <string name="problem_carrier_config">通话 SIM 缺少 CarrierConfig 覆盖项</string>
-  <string name="problem_auto_data">自动数据切换已关闭</string>
-  <string name="problem_cross_sim">跨 SIM 通话已关闭</string>
-  <string name="problem_google_vpn">Google VPN 正在阻止系统 UID 使用 iwlan</string>
-  <string name="problem_third_party_vpn">%1$s VPN 可能阻止系统 UID 使用 iwlan</string>
-  <string name="problem_iwlan_down">iwlan 网络已断开</string>
-  <string name="problem_epdg_down">ePDG 隧道已断开</string>
-  <string name="problem_ims_unregistered">IMS 尚未注册</string>
-  <string name="problem_single_sim">没有可用的独立通话 SIM</string>
   <string name="waiting_for_pairing_code">正在等待无线调试配对码……请打开“设置 → 开发者选项 → 无线调试 → 使用配对码配对设备”。</string>
   <string name="pairing_endpoint_found">已发现配对端点 %1$s:%2$d。请输入设置中显示的 6 位配对码。</string>
   <string name="pairing_in_progress">正在提交无线调试配对码……</string>
@@ -67,30 +14,105 @@
   <string name="pairing_failed">配对失败：%1$s</string>
   <string name="pairing_endpoint_not_found">未找到无线调试配对端点。</string>
   <string name="pairing_channel">无线调试配对</string>
-  <string name="permissions_granted">网络和通知权限已授予</string>
   <string name="pairing_permission_required">请在 Pixel XSIM 中授予本地网络权限，以发现无线调试。</string>
   <string name="pairing_alert_channel">无线调试配对提示与结果</string>
-  <string name="watchdog_scope">自动修复默认关闭，选择会在守护进程重启后保留。启用后可更改运营商配置、通话开关和 Google VPN 的 iwlan 排除项。</string>
-  <string name="unassigned">未分配角色</string>
-  <string name="legacy_daemon">当前守护进程不支持 SIM 确认，仍可能修改设置。请停止它并启动新版守护进程。</string>
-  <string name="pair_required">请选择需要备用通话的 SIM。要交换角色，请在系统设置中更改默认数据 SIM。换卡后请重新确认组合，并按需开启自动修复。</string>
-  <string name="default_data">默认数据 SIM · %1$s</string>
-  <string name="confirm_calling">确认将 %1$s 用于备用通话</string>
-  <string name="network_settings">打开网络设置</string>
-  <string name="role_conflict">与 %1$s 配对前，请在恢复区域检查之前的 SIM 角色。切换角色需分别重置受影响 SIM 的 CarrierConfig。</string>
-  <string name="recovery">恢复与卸载</string>
-  <string name="restore_scope">恢复会关闭自动修复，撤销已记录的 SIM 开关与 Google VPN 中 iwlan 排除项的更改。原值未知或被其他应用更改的项目将跳过。查看结果后可选择卸载。</string>
-  <string name="restore">恢复并查看结果</string>
-  <string name="carrier_scope">恢复后仍保留 CarrierConfig 覆盖项。请先检查之前的角色，再决定是否重置某张 SIM。</string>
-  <string name="carrier_role">订阅 %1$d · %2$s</string>
-  <string name="reset_sim">重置 %1$s 的 CarrierConfig</string>
-  <string name="reset_warning">此操作将关闭自动修复，清除这张 SIM 的全部临时 CarrierConfig 覆盖项，包括其他应用的配置。持久覆盖项会保留。此操作无法撤销。</string>
-  <string name="confirm_reset">清除全部临时覆盖项</string>
-  <string name="restore_results">恢复结果</string>
-  <string name="reset_results">CarrierConfig 重置结果</string>
-  <string name="uninstall_scope">跳过的更改和运营商覆盖项可能保留。选择“完成”可返回检查各张 SIM。继续会停止守护进程并打开系统卸载确认。卸载会删除恢复记录。</string>
-  <string name="uninstall">停止并打开卸载确认</string>
-  <string name="uninstall_failed">无法打开系统卸载界面。请前往设置 → 应用 → Pixel XSIM。</string>
+
+  <!-- Common -->
+  <string name="cancel">取消</string>
   <string name="done">完成</string>
+  <string name="back">返回</string>
+  <string name="details">详情</string>
+  <string name="details_expanded">已展开</string>
+  <string name="details_collapsed">已收起</string>
+  <string name="signal_bars">信号 %1$d 格（共 4 格）</string>
+  <string name="unknown_value">—</string>
+  <string name="updated_just_now">刚刚更新</string>
+  <string name="updated_ago">%1$s更新</string>
+  <string name="sim_label">%1$s · SIM %2$d</string>
+
+  <!-- Navigation -->
+  <string name="nav_overview">概览</string>
+  <string name="nav_activity">活动</string>
+  <string name="nav_settings">设置</string>
+
+  <!-- Daemon connection -->
   <string name="shutdown_timeout">无法确认守护进程已停止，未打开卸载界面。</string>
+  <string name="uninstall_failed">无法打开系统卸载界面。请前往设置 → 应用 → Pixel XSIM。</string>
+  <string name="legacy_daemon">当前守护进程来自旧版 Pixel XSIM，仍可能修改设置。请先停止它，再重新启动守护进程。</string>
+  <string name="version_mismatch">正在运行的守护进程（版本 %1$d）与本应用（版本 %2$d）不匹配。请先停止它，再重新启动守护进程。</string>
+
+  <!-- SIM roles and switches -->
+  <string name="role_data">数据 SIM</string>
+  <string name="role_calling">通话 SIM</string>
+  <string name="role_unassigned">未指定</string>
+  <string name="auto_data_switch">自动切换移动数据</string>
+  <string name="cross_sim">跨 SIM 通话</string>
+  <string name="iwlan_exclusion">iwlan 已从 Google VPN 中排除</string>
+
+  <!-- How calls reach the calling SIM (IMS registration technology) -->
+  <string name="ims_lte">VoLTE</string>
+  <string name="ims_nr">VoNR</string>
+  <string name="ims_wifi">WLAN 通话</string>
+  <string name="ims_cross_sim">备援通话</string>
+  <string name="ims_3g">3G 语音</string>
+  <string name="ims_unregistered">未注册</string>
+
+  <!-- Radio generation -->
+  <string name="radio_nr">5G</string>
+  <string name="radio_lte">LTE</string>
+  <string name="radio_3g">3G</string>
+  <string name="radio_2g">2G</string>
+  <string name="radio_iwlan">WLAN</string>
+  <string name="radio_none">无服务</string>
+
+  <!-- Automatic repair state -->
+  <string name="health_off">已关闭</string>
+  <string name="health_idle">等待中</string>
+  <string name="health_healthy">监测中</string>
+  <string name="health_degraded">已降级</string>
+  <string name="health_blocked">被 VPN 阻断</string>
+  <string name="health_recovering">修复中</string>
+
+  <!-- Problems -->
+  <string name="status_ok">一切正常</string>
+  <plurals name="status_issues">
+    <item quantity="other">%d 个问题</item>
+  </plurals>
+  <string name="issues_title">需要处理的问题</string>
+  <string name="issues_empty">备援通话所需条件均已满足。</string>
+  <string name="issue_action_repair">立即修复</string>
+  <string name="issue_action_confirm_sims">选择通话 SIM</string>
+  <string name="problem_single_sim">尚未确认用于备援通话的第二张 SIM</string>
+  <string name="problem_single_sim_hint">备援通话需要两张已启用的 SIM：数据 SIM，以及已确认的通话 SIM。</string>
+  <string name="problem_data_force_home">漫游时数据 SIM 未被视为本地网络</string>
+  <string name="problem_data_force_home_hint">缺少这项运营商配置时，数据 SIM 漫游后备援通话会中断。修复会写入该配置。</string>
+  <string name="problem_carrier_config">通话 SIM 的运营商配置不完整</string>
+  <string name="problem_carrier_config_hint">在运营商配置允许之前，WLAN 通话和跨 SIM 通话会保持停用。修复会写入这些配置。</string>
+  <string name="problem_auto_data">自动切换移动数据已关闭</string>
+  <string name="problem_auto_data_hint">通话 SIM 需要开启此开关，才能借用另一张 SIM 的数据通话。</string>
+  <string name="problem_cross_sim">跨 SIM 通话已关闭</string>
+  <string name="problem_cross_sim_hint">通话 SIM 的备援通话处于关闭状态。</string>
+  <string name="problem_google_vpn">Google VPN 正在阻断 WLAN 通话</string>
+  <string name="problem_google_vpn_hint">系统 VPN 覆盖了 iwlan，通话无法到达运营商。修复会将 iwlan 从中排除。</string>
+  <string name="problem_third_party_vpn">%1$s 可能阻断了 WLAN 通话</string>
+  <string name="problem_third_party_vpn_hint">请将 com.google.android.iwlan 加入该 VPN 的绕行或排除列表。</string>
+  <string name="problem_iwlan_down">WLAN 通话没有可用网络</string>
+  <string name="problem_iwlan_down_hint">iwlan 没有可供通话 SIM 使用的网络。</string>
+  <string name="problem_epdg_down">运营商隧道未连接</string>
+  <string name="problem_epdg_down_hint">通往通话 SIM 运营商的 ePDG 隧道未连接。</string>
+  <string name="problem_ims_unregistered">通话 SIM 未注册通话服务</string>
+  <string name="problem_ims_unregistered_hint">IMS 未注册，打给这张 SIM 的电话可能无法接通。</string>
+
+  <!-- Daemon events -->
+  <string name="event_carrier_config">已写入运营商配置</string>
+  <string name="event_enable_switches">已开启通话开关</string>
+  <string name="event_kick">已重新注册备援通话</string>
+  <string name="event_reset_carrier">已重置运营商配置</string>
+  <string name="event_restore">已恢复记录的更改</string>
+  <string name="event_restore_setting">已恢复%1$s</string>
+  <string name="event_set_switches">已修改通话开关</string>
+  <string name="event_vpn_exclusion">已更新 VPN 排除项</string>
+  <string name="event_watchdog">状态检查失败</string>
+  <string name="event_unknown">守护进程事件</string>
+  <string name="event_failed">失败</string>
 </resources>

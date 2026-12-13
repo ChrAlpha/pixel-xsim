@@ -5,13 +5,20 @@ import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealAction
 import dev.chralpha.pixelxsim.core.model.HealEvent
+import dev.chralpha.pixelxsim.core.model.IwlanSubState
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 import dev.chralpha.pixelxsim.core.model.Setting
+import dev.chralpha.pixelxsim.core.model.SimPair
 import dev.chralpha.pixelxsim.core.model.SimStatus
+import dev.chralpha.pixelxsim.core.model.StatusAlert
 import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
+import dev.chralpha.pixelxsim.core.model.TIMELINE_CAPACITY
+import dev.chralpha.pixelxsim.core.model.TimelineEntry
+import dev.chralpha.pixelxsim.core.model.VpnNetworkInfo
 import dev.chralpha.pixelxsim.core.model.WatchdogHealth
 import dev.chralpha.pixelxsim.core.model.parseConnectivityDump
 import dev.chralpha.pixelxsim.core.model.parseIwlanDump
+import dev.chralpha.pixelxsim.core.model.toObservation
 import java.util.concurrent.atomic.AtomicBoolean
 
 class XsimDaemonEngine(
@@ -28,9 +35,13 @@ class XsimDaemonEngine(
     private val startTimeMs: Long = nowMsFn(),
     private val uidAuthorizer: (Int) -> Boolean = { it == expectedAppUid || it == Process.SHELL_UID || it == 0 },
     private val onShutdown: () -> Unit = {},
+    /** Delivers backup-calling alerts to the app; failures are ignored. */
+    private val onAlert: (StatusAlert) -> Unit = {},
 ) {
     private val lock = Any()
     private val events = ArrayDeque<HealEvent>()
+    private val timeline = ArrayDeque<TimelineEntry>()
+    private val alerts = CallingAlerts()
     private val running = AtomicBoolean(false)
 
     private val config =
@@ -47,6 +58,11 @@ class XsimDaemonEngine(
     private var consecutiveDegradedTicks = 0
     private var nextKickAllowedAtMs = 0L
     private var totalRecoveries = 0
+    private var lastTickActed = false
+
+    /** The latest observation; reads return it without probing. */
+    @Volatile private var latest: DaemonSnapshot? = null
+    private var detail: Detail? = null
 
     private fun auth(uid: Int) {
         if (!uidAuthorizer(uid)) throw SecurityException("Unauthorized daemon caller")
@@ -60,10 +76,15 @@ class XsimDaemonEngine(
     ) {
         auth(uid)
         synchronized(lock) {
-            if (enabled) config.requirePair()
-            config.save(config.state.copy(automatic = enabled))
-            if (!enabled) health = WatchdogHealth.IDLE
+            setAutomatic(enabled)
+            refreshAfterAction(detail = false)
         }
+    }
+
+    private fun setAutomatic(enabled: Boolean) {
+        if (enabled) config.requirePair()
+        config.save(config.state.copy(automatic = enabled))
+        if (!enabled) health = WatchdogHealth.IDLE
     }
 
     fun confirmPair(
@@ -74,12 +95,14 @@ class XsimDaemonEngine(
         auth(uid)
         synchronized(lock) {
             config.confirm(data, calling)
+            refreshAfterAction(detail = false)
         }
     }
 
-    fun restoreChanges(uid: Int): String =
-        synchronized(lock) {
-            setWatchdogEnabled(uid, false)
+    fun restoreChanges(uid: Int): String {
+        auth(uid)
+        return synchronized(lock) {
+            setAutomatic(false)
             config.validate()
             val results = mutableListOf<HealEvent>()
             for (entry in config.state.changes) {
@@ -97,15 +120,18 @@ class XsimDaemonEngine(
                         false,
                     )
             }
+            refreshAfterAction(detail = true)
             StatusJsonCodec.encodeEvents(results)
         }
+    }
 
     fun resetCarrierConfig(
         uid: Int,
         subId: Int,
-    ): String =
-        synchronized(lock) {
-            setWatchdogEnabled(uid, false)
+    ): String {
+        auth(uid)
+        return synchronized(lock) {
+            setAutomatic(false)
             val result =
                 outcome("reset_carrier", subId) {
                     config.requireActive(subId)
@@ -120,8 +146,10 @@ class XsimDaemonEngine(
                     config.save(config.state.copy(roles = config.state.roles - subId))
                     "Reset requested. Effective values: $live"
                 }
+            refreshAfterAction(detail = true)
             StatusJsonCodec.encodeEvents(listOf(result))
         }
+    }
 
     private fun outcome(
         op: String,
@@ -147,77 +175,207 @@ class XsimDaemonEngine(
     ) = synchronized(events) {
         val result = HealEvent(nowMsFn(), op, subId, detail, ok, error)
         events.addLast(result)
-        while (events.size > 80) events.removeFirst()
+        while (events.size > EVENT_CAPACITY) events.removeFirst()
         result
     }
 
-    private fun snapshot(): DaemonSnapshot {
+    /** Light-probe facts that invalidate the last detail probe when they change. */
+    private data class DetailKey(
+        val defaultDataSubId: Int,
+        val pair: SimPair?,
+        val ims: List<Triple<Int, Boolean?, Int>>,
+        val dataRoaming: Boolean?,
+    )
+
+    private data class SimDetail(
+        val missingCarrierConfigKeys: List<String>,
+        val forceHomeNetwork: Boolean?,
+        val crossSimAvailable: Boolean?,
+        val iwlan: IwlanSubState?,
+    )
+
+    /** What the expensive probe read: CarrierConfig, the iwlan and connectivity dumps, and the VPN exclusions. */
+    private class Detail(
+        val key: DetailKey,
+        val atMs: Long,
+        val sims: Map<Int, SimDetail>,
+        val defaultNetwork: String?,
+        val vpns: List<VpnNetworkInfo>,
+        val exclusions: Result<List<String>>,
+    )
+
+    /**
+     * Observes the device. The light probe (Binder calls only) always runs; the detail probe (forks and large
+     * reads) runs when [detailRequested], when it has not run yet or is stale, or when a light-probe key fact changed.
+     * Otherwise the last detail is reused: losing the iwlan tunnel surfaces as an IMS registration or technology
+     * change, and battery matters more here than how soon the tunnel state is re-read.
+     */
+    private fun observe(detailRequested: Boolean): DaemonSnapshot {
+        val now = nowMsFn()
         val defaultId = backend.getDefaultDataSubId()
         val active = backend.getActiveSubs()
         val pair = config.validate(defaultId, active)
         val subs =
             active.map { meta ->
-                val data = meta.subId == defaultId
-                val required = CarrierConfigSpec.requiredBooleansForRole(data)
-                val values = backend.readCarrierConfigBooleans(meta.subId, required.keys)
+                val radio = backend.readRadioState(meta.subId, meta.slotIndex)
                 SimStatus(
                     meta.subId,
                     meta.slotIndex,
                     meta.displayName,
-                    data,
-                    CarrierConfigSpec.computeMissingOverrides(values, required).keys.toList(),
-                    values["force_home_network_bool"],
-                    values["carrier_cross_sim_ims_available_bool"],
-                    backend.isAutoDataSwitchEnabled(meta.subId),
-                    backend.isCrossSimCallingEnabled(meta.subId),
-                    backend.isImsRegistered(meta.subId),
-                    backend.getImsRegTechnology(meta.subId),
+                    meta.subId == defaultId,
+                    autoDataSwitchEnabled = backend.isAutoDataSwitchEnabled(meta.subId),
+                    crossSimEnabled = backend.isCrossSimCallingEnabled(meta.subId),
+                    imsRegistered = backend.isImsRegistered(meta.subId),
+                    imsTechCode = backend.getImsRegTechnology(meta.subId),
+                    operatorName = meta.carrierName,
+                    roaming = radio.roaming,
+                    dataNetworkType = radio.dataNetworkType,
+                    voiceNetworkType = radio.voiceNetworkType,
+                    signalLevel = radio.signalLevel,
                 )
+            }
+        val key =
+            DetailKey(
+                defaultId,
+                pair,
+                subs.map { Triple(it.subId, it.imsRegistered, it.imsTechCode) },
+                subs.firstOrNull { it.isDefaultData }?.roaming,
+            )
+        val previous = detail
+        val current =
+            if (detailRequested || previous == null || previous.key != key ||
+                now - previous.atMs >= DETAIL_MAX_AGE_MS
+            ) {
+                probeDetail(key, subs, now).also { detail = it }
+            } else {
+                previous
+            }
+        return withEngineState(
+            DaemonSnapshot(
+                now,
+                versionCode,
+                Process.myPid(),
+                Process.myUid(),
+                startTimeMs,
+                watchdogEnabled,
+                defaultId,
+                current.defaultNetwork,
+                subs.map { sim ->
+                    val facts = current.sims[sim.subId] ?: return@map sim
+                    sim.copy(
+                        missingCarrierConfigKeys = facts.missingCarrierConfigKeys,
+                        forceHomeNetwork = facts.forceHomeNetwork,
+                        crossSimAvailable = facts.crossSimAvailable,
+                        iwlan = facts.iwlan,
+                    )
+                },
+                current.vpns,
+                current.exclusions.getOrNull()?.let { CarrierConfigSpec.IWLAN_PACKAGE in it },
+                current.exclusions.getOrDefault(emptyList()),
+                vpnExclusionError = current.exclusions.exceptionOrNull()?.message,
+                supportsRecovery = true,
+                confirmedCallingSubId = pair?.calling,
+                detailObservedAtMs = current.atMs,
+                supportsObservation = true,
+            ),
+        )
+    }
+
+    private fun probeDetail(
+        key: DetailKey,
+        subs: List<SimStatus>,
+        now: Long,
+    ): Detail {
+        val carrier =
+            subs.associate { sim ->
+                val required = CarrierConfigSpec.requiredBooleansForRole(sim.isDefaultData)
+                val values = backend.readCarrierConfigBooleans(sim.subId, required.keys)
+                sim.subId to
+                    SimDetail(
+                        CarrierConfigSpec.computeMissingOverrides(values, required).keys.toList(),
+                        values["force_home_network_bool"],
+                        values["carrier_cross_sim_ims_available_bool"],
+                        iwlan = null,
+                    )
             }
         val connectivity = parseConnectivityDump(backend.readConnectivityDump()) { backend.resolvePackageForUid(it) }
         val iwlan = parseIwlanDump(backend.readIwlanDump())
-        val subsWithIwlan =
-            subs.map { sim ->
-                sim.copy(
-                    iwlan =
-                        iwlan[sim.subId],
-                )
-            }
-        val exclusions = backend.getGoogleVpnExclusionList(userId)
-        return DaemonSnapshot(
-            nowMsFn(),
-            versionCode,
-            Process.myPid(),
-            Process.myUid(),
-            startTimeMs,
-            watchdogEnabled,
-            defaultId,
+        return Detail(
+            key,
+            now,
+            carrier.mapValues { (id, sim) -> sim.copy(iwlan = iwlan[id]) },
             connectivity.defaultNetwork,
-            subsWithIwlan,
             connectivity.vpns,
-            exclusions.getOrNull()?.let { CarrierConfigSpec.IWLAN_PACKAGE in it },
-            exclusions.getOrDefault(emptyList()),
-            vpnExclusionError = exclusions.exceptionOrNull()?.message,
+            backend.getGoogleVpnExclusionList(userId),
+        )
+    }
+
+    /** Fills the fields the engine owns (repair state and history) with their current values. */
+    private fun withEngineState(snapshot: DaemonSnapshot) =
+        snapshot.copy(
+            watchdogEnabled = watchdogEnabled,
             consecutiveDegradedTicks = consecutiveDegradedTicks,
             nextKickAllowedAtMs = nextKickAllowedAtMs,
             totalRecoveries = totalRecoveries,
-            watchdogHealth = if (pair == null) WatchdogHealth.IDLE else health,
-            supportsRecovery = true,
-            confirmedCallingSubId = pair?.calling,
+            watchdogHealth = if (snapshot.confirmedCallingSubId == null) WatchdogHealth.IDLE else health,
             managedCarrierRoles = config.state.roles,
         )
+
+    /** Makes [snapshot] the latest observation: caches it, records a timeline change and raises alerts. */
+    private fun publish(snapshot: DaemonSnapshot): DaemonSnapshot {
+        latest = snapshot
+        val observation = snapshot.toObservation()
+        synchronized(timeline) {
+            val last = timeline.lastOrNull()
+            if (last?.observation != observation) {
+                // Readers resume after the last entry they saw, so entry times strictly increase.
+                val atMs = if (last == null) snapshot.timestampMs else maxOf(snapshot.timestampMs, last.atMs + 1)
+                timeline.addLast(TimelineEntry(atMs, observation))
+                if (timeline.size > TIMELINE_CAPACITY) timeline.removeFirst()
+            }
+        }
+        alerts.next(snapshot)?.let { alert -> runCatching { onAlert(alert) } }
+        return snapshot
+    }
+
+    /**
+     * Actions change what the snapshot reports, and the app reads the cache right after one. Best effort: when the
+     * probe fails the action still stands and the watchdog loop observes again shortly.
+     */
+    private fun refreshAfterAction(detail: Boolean) {
+        runCatching { publish(observe(detail)) }
     }
 
     fun getStatusJson(uid: Int): String {
         auth(uid)
-        return synchronized(lock) { StatusJsonCodec.encodeSnapshot(snapshot()) }
+        val snapshot = latest ?: synchronized(lock) { latest ?: publish(observe(detailRequested = false)) }
+        return StatusJsonCodec.encodeSnapshot(snapshot)
+    }
+
+    fun refreshStatus(uid: Int): String {
+        auth(uid)
+        return StatusJsonCodec.encodeSnapshot(synchronized(lock) { publish(observe(detailRequested = true)) })
+    }
+
+    fun getTimelineJson(
+        uid: Int,
+        sinceMs: Long,
+    ): String {
+        auth(uid)
+        return StatusJsonCodec.encodeTimeline(synchronized(timeline) { timeline.filter { it.atMs > sinceMs } })
     }
 
     fun runFixAll(uid: Int): String {
         auth(uid)
         synchronized(lock) {
             stateMachine.resetRetryBudgets()
-            tick()
+            val snapshot = observe(detailRequested = true)
+            try {
+                tick(snapshot)
+            } finally {
+                publish(withEngineState(snapshot))
+            }
+            if (lastTickActed) refreshAfterAction(detail = true)
             return getRecentEventsJson(uid)
         }
     }
@@ -229,6 +387,7 @@ class XsimDaemonEngine(
             runCatching { kick(ids) }.onFailure {
                 event("kick_cross_sim", detail = ids.joinToString(), ok = false, error = it.message)
             }
+            refreshAfterAction(detail = false)
             return getRecentEventsJson(uid)
         }
     }
@@ -244,6 +403,7 @@ class XsimDaemonEngine(
                 config.change(Setting.IWLAN_EXCLUSION, null, excluded)
                 "excluded=$excluded"
             }
+            refreshAfterAction(detail = true)
             return getRecentEventsJson(uid)
         }
     }
@@ -266,19 +426,20 @@ class XsimDaemonEngine(
                     subId,
                 )
             }.onFailure { event("set_switches", subId, ok = false, error = it.message) }
+            refreshAfterAction(detail = false)
             return getRecentEventsJson(uid)
         }
     }
 
-    private fun tick() {
-        val pair = config.requirePair()
-        val current = snapshot()
-        check(current.confirmedCallingSubId == pair.calling) { "SIMs changed" }
+    /** Evaluates [current], an observation made under the same lock, and runs the repairs it calls for. */
+    private fun tick(current: DaemonSnapshot) {
+        val pair = checkNotNull(config.state.pair) { "Confirm the active SIM pair first" }
         val snap = current.copy(subs = current.subs.filter { it.isDefaultData || it.subId == pair.calling })
         val evaluation = stateMachine.evaluate(snap, nowMsFn())
         health = evaluation.health
         consecutiveDegradedTicks = evaluation.consecutiveDegradedTicks
         nextKickAllowedAtMs = evaluation.nextKickAllowedAtMs
+        lastTickActed = evaluation.actions.isNotEmpty()
         evaluation.actions.forEach { action ->
             check(config.requirePair() == pair)
             when (action) {
@@ -361,7 +522,7 @@ class XsimDaemonEngine(
             val uid = packageUid()
             if (uid == expectedAppUid) {
                 missing = false
-                if (config.state.pair != null && config.validate() != null && watchdogEnabled) tick()
+                observeAndRepair()
             } else if (missing || uid >= 0) {
                 if (uid < 0) {
                     for (entry in config.state.changes) runCatching { config.restore(entry, removed = true) }
@@ -373,6 +534,24 @@ class XsimDaemonEngine(
             }
         }
 
+    /**
+     * One watchdog iteration: always observe; repair only when automatic repair is on and the pair is valid. A due
+     * repair re-reads the detail while the last tick acted or health is not yet confirmed.
+     */
+    private fun observeAndRepair() {
+        val repairDue = watchdogEnabled && config.state.pair != null
+        val snapshot = observe(repairDue && (lastTickActed || health != WatchdogHealth.HEALTHY))
+        if (!watchdogEnabled || snapshot.confirmedCallingSubId == null) {
+            publish(snapshot)
+            return
+        }
+        try {
+            tick(snapshot)
+        } finally {
+            publish(withEngineState(snapshot))
+        }
+    }
+
     fun startWatchdog() {
         if (!running.compareAndSet(false, true)) return
         watchdog =
@@ -381,15 +560,12 @@ class XsimDaemonEngine(
                 while (running.get()) {
                     runCatching { poll() }.onFailure { event("watchdog", ok = false, error = it.message) }
                     if (!running.get()) break
-                    sleepFn(
-                        if (health in
-                            listOf(WatchdogHealth.DEGRADED, WatchdogHealth.RECOVERING)
-                        ) {
-                            15_000
-                        } else {
-                            30_000
-                        },
-                    )
+                    // The faster cadence serves automatic repair only; monitoring alone stays at 30 s.
+                    val repairing =
+                        synchronized(lock) {
+                            watchdogEnabled && health in listOf(WatchdogHealth.DEGRADED, WatchdogHealth.RECOVERING)
+                        }
+                    sleepFn(if (repairing) 15_000 else 30_000)
                 }
             }, "xsim-watchdog").apply {
                 isDaemon =
@@ -405,5 +581,10 @@ class XsimDaemonEngine(
             watchdog?.interrupt()
             onShutdown()
         }
+    }
+
+    private companion object {
+        const val EVENT_CAPACITY = 200
+        const val DETAIL_MAX_AGE_MS = 15 * 60_000L
     }
 }

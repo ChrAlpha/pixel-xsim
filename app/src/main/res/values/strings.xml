@@ -1,62 +1,9 @@
 <resources>
   <string name="app_name">Pixel XSIM</string>
-  <string name="refresh">Refresh</string>
-  <string name="developer_options">Developer options</string>
-  <string name="disconnected">Daemon disconnected</string>
-  <string name="connected">Daemon connected</string>
-  <string name="activation_guide">Enable Developer options and Wireless debugging. Pair once, then start the local daemon with your device\'s wireless ADB authorization.</string>
-  <string name="grant_permissions">Grant network and notification permissions</string>
-  <string name="start_daemon_endpoint">Start Daemon (%1$s:%2$d)</string>
-  <string name="pair_wireless">Pair via Wireless Debugging</string>
-  <string name="manual_pair">Manual Pair</string>
-  <string name="start_usb">Start via USB ADB</string>
-  <string name="reconnect_daemon">Reconnect Running Daemon</string>
-  <string name="wireless_pairing_hint">Open Settings → Developer options → Wireless debugging → Pair device with pairing code. Use the pairing notification to enter the code.</string>
-  <string name="backup_calling_healthy">Backup Calling looks healthy</string>
-  <string name="backup_calling_needs_attention">Backup Calling needs attention</string>
-  <string name="calling_data_sim">Calling SIM: %1$s · Data SIM: %2$s · IMS: %3$s</string>
-  <string name="version_mismatch">Daemon version %1$d differs from app version %2$d</string>
-  <string name="restart_daemon">Restart daemon</string>
-  <string name="fix_all">Fix Everything Now</string>
-  <string name="kick_iwlan">Kick iwlan</string>
-  <string name="daemon_identity">PID %1$d · UID %2$d</string>
-  <string name="sim_cards">SIM cards</string>
-  <string name="vpn_iwlan">VPN &amp; iwlan</string>
-  <string name="covers_system_uid">covers system UID 1000</string>
-  <string name="google_vpn_exclusion">Exclude iwlan from VPN by Google</string>
-  <string name="third_party_vpn_tip">If a third-party VPN covers UID 1000, add com.google.android.iwlan to its bypass or exclusion list.</string>
-  <string name="daemon_event_log">Daemon &amp; event log</string>
-  <string name="watchdog">Auto-heal watchdog</string>
-  <string name="daemon_health">Health: %1$s · Recoveries: %2$d</string>
-  <string name="stop_daemon">Stop daemon</string>
-  <string name="data_role">Data SIM</string>
-  <string name="calling_role">Calling SIM</string>
-  <string name="sim_slot_sub">Slot %1$d · Subscription %2$d</string>
-  <string name="force_home_status">force_home_network_bool: %1$s</string>
-  <string name="missing_carrier_keys">Missing CarrierConfig keys: %1$s</string>
-  <string name="ims_technology">IMS technology code: %1$d</string>
-  <string name="auto_data_switch">Automatic data switch</string>
-  <string name="cross_sim">Cross-SIM calling</string>
-  <string name="iwlan_state">iwlan network: %1$b · ePDG tunnel: %2$b · IKE network: %3$s</string>
-  <string name="copy_command">Copy command</string>
-  <string name="copy_log">Copy log</string>
-  <string name="host_port">Pairing host:port</string>
-  <string name="connection_host_port_optional">Connection host:port (optional when mDNS is blocked)</string>
-  <string name="error_invalid_pair_address">Enter a valid pairing host:port and 6-digit code.</string>
-  <string name="error_invalid_connection_address">Enter a valid connection host:port.</string>
+
+  <!-- Wireless Debugging pairing service -->
   <string name="pairing_code">6-digit pairing code</string>
   <string name="submit_code">Submit code</string>
-  <string name="cancel">Cancel</string>
-  <string name="problem_data_force_home">Data SIM is missing force_home_network_bool</string>
-  <string name="problem_carrier_config">Calling SIM CarrierConfig overrides are missing</string>
-  <string name="problem_auto_data">Automatic data switching is off</string>
-  <string name="problem_cross_sim">Cross-SIM calling is off</string>
-  <string name="problem_google_vpn">VPN by Google is blocking iwlan for system UID</string>
-  <string name="problem_third_party_vpn">%1$s VPN may block iwlan for system UID</string>
-  <string name="problem_iwlan_down">iwlan network is down</string>
-  <string name="problem_epdg_down">ePDG tunnel is down</string>
-  <string name="problem_ims_unregistered">IMS is not registered</string>
-  <string name="problem_single_sim">A separate calling SIM is not available</string>
   <string name="waiting_for_pairing_code">Waiting for Wireless Debugging pairing code… Open Settings → Developer options → Wireless debugging → Pair device with pairing code.</string>
   <string name="pairing_endpoint_found">Pairing endpoint %1$s:%2$d. Enter the 6-digit code from Settings.</string>
   <string name="pairing_in_progress">Submitting Wireless Debugging pairing code…</string>
@@ -67,30 +14,106 @@
   <string name="pairing_failed">Pairing failed: %1$s</string>
   <string name="pairing_endpoint_not_found">Wireless Debugging pairing endpoint was not found.</string>
   <string name="pairing_channel">Wireless Debugging pairing</string>
-  <string name="permissions_granted">Network and notification permissions granted</string>
   <string name="pairing_permission_required">Grant local network permission in Pixel XSIM to discover Wireless Debugging.</string>
   <string name="pairing_alert_channel">Wireless Debugging pairing prompts and results</string>
-  <string name="watchdog_scope">Automatic repair starts off. Your choice persists across daemon restarts. It can change carrier settings, calling switches and the Google VPN exclusion for iwlan.</string>
-  <string name="unassigned">Unassigned</string>
-  <string name="legacy_daemon">This daemon predates SIM confirmation and may still change settings. Stop it and start the new daemon.</string>
-  <string name="pair_required">Choose the SIM that needs backup calling. To swap roles, change the default data SIM in Settings. After a SIM change, confirm the pair and turn automatic repair back on if needed.</string>
-  <string name="default_data">Default data SIM · %1$s</string>
-  <string name="confirm_calling">Confirm %1$s for backup calling</string>
-  <string name="network_settings">Open network settings</string>
-  <string name="role_conflict">Before pairing with %1$s, review the previous SIM roles in Recovery. Switching roles requires a separate CarrierConfig reset on each affected SIM.</string>
-  <string name="recovery">Recovery and uninstall</string>
-  <string name="restore_scope">Restore turns off automatic repair and reverts recorded changes to SIM switches and the iwlan exclusion in Google VPN. Unknown or externally changed values are skipped. Review results before optional uninstall.</string>
-  <string name="restore">Restore and review results</string>
-  <string name="carrier_scope">CarrierConfig overrides remain after restore. Review previous roles before resetting a SIM.</string>
-  <string name="carrier_role">Subscription %1$d · %2$s</string>
-  <string name="reset_sim">Reset CarrierConfig for %1$s</string>
-  <string name="reset_warning">This turns off automatic repair and clears ALL temporary CarrierConfig overrides for this SIM, including those from other apps. Persistent overrides remain. This action cannot be undone.</string>
-  <string name="confirm_reset">Clear all temporary overrides</string>
-  <string name="restore_results">Restore results</string>
-  <string name="reset_results">CarrierConfig reset results</string>
-  <string name="uninstall_scope">Skipped changes and carrier overrides may remain. Choose Done to review individual SIMs. Continuing stops the daemon and opens Android uninstall confirmation. Uninstalling deletes recovery records.</string>
-  <string name="uninstall">Stop and open uninstaller</string>
-  <string name="uninstall_failed">Could not open the Android uninstaller. Use Settings → Apps → Pixel XSIM.</string>
+
+  <!-- Common -->
+  <string name="cancel">Cancel</string>
   <string name="done">Done</string>
+  <string name="back">Back</string>
+  <string name="details">Details</string>
+  <string name="details_expanded">Expanded</string>
+  <string name="details_collapsed">Collapsed</string>
+  <string name="signal_bars">Signal %1$d of 4 bars</string>
+  <string name="unknown_value">—</string>
+  <string name="updated_just_now">Updated just now</string>
+  <string name="updated_ago">Updated %1$s</string>
+  <string name="sim_label">%1$s · SIM %2$d</string>
+
+  <!-- Navigation -->
+  <string name="nav_overview">Overview</string>
+  <string name="nav_activity">Activity</string>
+  <string name="nav_settings">Settings</string>
+
+  <!-- Daemon connection -->
   <string name="shutdown_timeout">Could not confirm daemon shutdown. The uninstaller stayed closed.</string>
+  <string name="uninstall_failed">Could not open the Android uninstaller. Use Settings → Apps → Pixel XSIM.</string>
+  <string name="legacy_daemon">This daemon is from an older Pixel XSIM and may still change settings. Stop it, then start the daemon again.</string>
+  <string name="version_mismatch">The running daemon (version %1$d) does not match this app (version %2$d). Stop it, then start the daemon again.</string>
+
+  <!-- SIM roles and switches -->
+  <string name="role_data">Data SIM</string>
+  <string name="role_calling">Calling SIM</string>
+  <string name="role_unassigned">Not assigned</string>
+  <string name="auto_data_switch">Automatic data switching</string>
+  <string name="cross_sim">Cross-SIM calling</string>
+  <string name="iwlan_exclusion">iwlan excluded from VPN by Google</string>
+
+  <!-- How calls reach the calling SIM (IMS registration technology) -->
+  <string name="ims_lte">VoLTE</string>
+  <string name="ims_nr">VoNR</string>
+  <string name="ims_wifi">Wi-Fi calling</string>
+  <string name="ims_cross_sim">Backup calling</string>
+  <string name="ims_3g">3G voice</string>
+  <string name="ims_unregistered">Not registered</string>
+
+  <!-- Radio generation -->
+  <string name="radio_nr">5G</string>
+  <string name="radio_lte">LTE</string>
+  <string name="radio_3g">3G</string>
+  <string name="radio_2g">2G</string>
+  <string name="radio_iwlan">Wi-Fi</string>
+  <string name="radio_none">No service</string>
+
+  <!-- Automatic repair state -->
+  <string name="health_off">Off</string>
+  <string name="health_idle">Waiting</string>
+  <string name="health_healthy">Watching</string>
+  <string name="health_degraded">Degraded</string>
+  <string name="health_blocked">Blocked by VPN</string>
+  <string name="health_recovering">Repairing</string>
+
+  <!-- Problems -->
+  <string name="status_ok">All good</string>
+  <plurals name="status_issues">
+    <item quantity="one">%d issue</item>
+    <item quantity="other">%d issues</item>
+  </plurals>
+  <string name="issues_title">What needs attention</string>
+  <string name="issues_empty">Backup calling has everything it needs.</string>
+  <string name="issue_action_repair">Repair now</string>
+  <string name="issue_action_confirm_sims">Choose calling SIM</string>
+  <string name="problem_single_sim">No second SIM is confirmed for backup calling</string>
+  <string name="problem_single_sim_hint">Backup calling needs two active SIMs: the data SIM and a confirmed calling SIM.</string>
+  <string name="problem_data_force_home">Data SIM is not treated as home while roaming</string>
+  <string name="problem_data_force_home_hint">Without this carrier setting, backup calling stops over a roaming data SIM. Repair applies it.</string>
+  <string name="problem_carrier_config">Calling SIM carrier settings are incomplete</string>
+  <string name="problem_carrier_config_hint">Wi-Fi and cross-SIM calling stay disabled until the carrier settings allow them. Repair applies them.</string>
+  <string name="problem_auto_data">Automatic data switching is off</string>
+  <string name="problem_auto_data_hint">The calling SIM needs this switch on to use the other SIM\'s data for calls.</string>
+  <string name="problem_cross_sim">Cross-SIM calling is off</string>
+  <string name="problem_cross_sim_hint">Backup calling is turned off for the calling SIM.</string>
+  <string name="problem_google_vpn">VPN by Google is blocking Wi-Fi calling</string>
+  <string name="problem_google_vpn_hint">The system VPN covers iwlan, so calls cannot reach the carrier. Repair excludes iwlan from it.</string>
+  <string name="problem_third_party_vpn">%1$s may be blocking Wi-Fi calling</string>
+  <string name="problem_third_party_vpn_hint">Add com.google.android.iwlan to this VPN\'s bypass or exclusion list.</string>
+  <string name="problem_iwlan_down">Wi-Fi calling has no network</string>
+  <string name="problem_iwlan_down_hint">iwlan has no usable network for the calling SIM.</string>
+  <string name="problem_epdg_down">The carrier tunnel is down</string>
+  <string name="problem_epdg_down_hint">The ePDG tunnel to the calling SIM\'s carrier is not connected.</string>
+  <string name="problem_ims_unregistered">Calling SIM is not registered for calls</string>
+  <string name="problem_ims_unregistered_hint">IMS is not registered, so calls to this SIM may not arrive.</string>
+
+  <!-- Daemon events -->
+  <string name="event_carrier_config">Applied carrier settings</string>
+  <string name="event_enable_switches">Turned on calling switches</string>
+  <string name="event_kick">Re-registered backup calling</string>
+  <string name="event_reset_carrier">Reset carrier settings</string>
+  <string name="event_restore">Restored recorded changes</string>
+  <string name="event_restore_setting">Restored %1$s</string>
+  <string name="event_set_switches">Changed calling switches</string>
+  <string name="event_vpn_exclusion">Updated the VPN exclusion</string>
+  <string name="event_watchdog">Status check failed</string>
+  <string name="event_unknown">Daemon event</string>
+  <string name="event_failed">Failed</string>
 </resources>

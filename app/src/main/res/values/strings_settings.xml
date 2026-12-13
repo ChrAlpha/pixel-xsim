@@ -1,0 +1,81 @@
+<resources>
+  <!-- Section titles -->
+  <string name="settings_section_daemon">Daemon</string>
+  <string name="settings_section_repair">Repair</string>
+  <string name="settings_section_vpn">VPN</string>
+  <string name="settings_section_sims">SIMs</string>
+  <string name="settings_section_recovery">Recovery</string>
+  <string name="settings_section_carrier">Carrier settings</string>
+  <string name="settings_section_app">App</string>
+  <string name="settings_section_diagnostics">Diagnostics</string>
+  <string name="settings_section_about">About</string>
+
+  <!-- Daemon -->
+  <string name="settings_daemon_status">Status</string>
+  <string name="settings_daemon_connected">Connected</string>
+  <string name="settings_daemon_outdated">Outdated daemon</string>
+  <string name="settings_daemon_uptime">Running for</string>
+  <string name="settings_daemon_process">Process</string>
+  <string name="settings_daemon_process_value">PID %1$d · UID %2$d</string>
+  <string name="settings_daemon_version">Daemon version</string>
+  <string name="settings_stop">Stop daemon</string>
+  <string name="settings_stop_summary">Monitoring and repair pause until you start it again</string>
+  <string name="settings_stop_title">Stop the daemon?</string>
+  <string name="settings_stop_text">Stopping does not undo changes Pixel XSIM made. Monitoring and automatic repair pause until you start the daemon again. To undo recorded changes, restore them first.</string>
+  <string name="settings_stop_confirm">Stop</string>
+
+  <!-- Repair -->
+  <string name="settings_auto_repair">Automatic repair</string>
+  <string name="settings_auto_repair_needs_pair">Choose a calling SIM first</string>
+  <string name="settings_auto_repair_scope">Off until you turn it on, and your choice stays across daemon restarts. When on, it can change carrier settings, calling switches and the iwlan exclusion in VPN by Google.</string>
+  <string name="settings_repair_now_summary">Check now and fix what is missing</string>
+  <string name="settings_kick">Re-register backup calling</string>
+  <string name="settings_kick_summary">Briefly turns cross-SIM calling off and on so iwlan registers again</string>
+  <string name="settings_vpn_exclusion">Exclude iwlan from VPN by Google</string>
+  <string name="settings_vpn_exclusion_summary">Keeps Wi-Fi and backup calls outside the VPN</string>
+  <string name="settings_vpn_error">Could not check the VPN by Google exclusion</string>
+  <string name="settings_third_party_vpn_tip">It covers system UID 1000. Add com.google.android.iwlan to its bypass or exclusion list.</string>
+  <string name="settings_copy_iwlan">Copy com.google.android.iwlan</string>
+
+  <!-- SIMs -->
+  <string name="settings_confirm_sims">Backup calling SIMs</string>
+  <string name="settings_confirm_sims_set">%1$s receives backup calls</string>
+  <string name="settings_confirm_sims_unset">Not confirmed</string>
+
+  <!-- Recovery -->
+  <string name="settings_restore">Restore recorded changes</string>
+  <string name="settings_restore_summary">Review the results, then optionally uninstall</string>
+  <string name="settings_restore_scope">Turns off automatic repair and reverts recorded changes to SIM switches and the iwlan exclusion in VPN by Google. Values that are unknown or were changed elsewhere are skipped.</string>
+  <string name="settings_carrier_data">Applied for the data SIM</string>
+  <string name="settings_carrier_calling">Applied for the calling SIM</string>
+  <string name="settings_subscription">Subscription %1$d</string>
+  <string name="settings_carrier_scope">Restore keeps these carrier settings. Reset is separate, on each SIM\'s page: it turns off automatic repair and clears all temporary overrides for that SIM, including other apps\'. Persistent overrides remain. Check the role listed here before you reset a SIM.</string>
+
+  <!-- App -->
+  <string name="settings_notifications">Notifications</string>
+  <string name="settings_notifications_summary">Alerts when backup calling stops or recovers</string>
+  <string name="settings_language">Language</string>
+
+  <!-- Diagnostics -->
+  <string name="settings_share_diagnostics">Share diagnostics</string>
+  <string name="settings_copy_diagnostics">Copy diagnostics</string>
+  <string name="settings_diagnostics_subject">Pixel XSIM diagnostics</string>
+  <string name="settings_diagnostics_footer">Includes app and daemon versions, device model and build, SIM and carrier names, VPN apps, and the recent status history.</string>
+
+  <!-- About -->
+  <string name="settings_version">Version</string>
+  <string name="settings_source">Source code</string>
+  <string name="settings_license">License</string>
+  <string name="settings_license_value">MIT License</string>
+
+  <!-- Recovery results -->
+  <string name="settings_restore_results">Restore results</string>
+  <string name="settings_reset_results">Carrier settings reset results</string>
+  <string name="settings_uninstall_scope">Skipped changes and carrier settings may remain. Choose Done to review each SIM. Continuing stops the daemon and opens Android\'s uninstall confirmation. Uninstalling deletes the recovery records.</string>
+  <string name="settings_uninstall">Stop and open uninstaller</string>
+  <string name="settings_outcome_done">Completed</string>
+  <string name="settings_outcome_nothing">Nothing to restore</string>
+  <string name="settings_outcome_kept">Reset separately</string>
+  <string name="settings_carrier_kept">Carrier settings remain</string>
+  <string name="settings_restore_nothing">No recorded switch or VPN changes</string>
+</resources>

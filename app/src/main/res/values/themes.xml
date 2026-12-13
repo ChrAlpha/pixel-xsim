@@ -1,8 +1,11 @@
 <resources>
-  <style name="Theme.PixelXsim" parent="android:style/Theme.Material.Light.NoActionBar">
-    <item name="android:fontFamily">sans</item>
-    <item name="android:colorAccent">#6750A4</item>
-    <item name="android:windowLightStatusBar">true</item>
+  <!-- Window theme for the frames before Compose draws: follows the system light/dark setting and uses the
+       wallpaper-derived neutral palette so the splash screen and first frame match the app's page surface. -->
+  <style name="Theme.PixelXsim" parent="android:Theme.DeviceDefault.DayNight">
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowBackground">@color/page</item>
+    <item name="android:windowSplashScreenBackground">@color/page</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
   </style>

@@ -9,114 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class XsimDaemonEngineTest {
-    private class Fake :
-        TelephonyBackend,
-        ControlStore,
-        ConfigBroker {
-        var saved: String? = null
-        var storeFailed = false
-        var uid = 20000
-        var stopped = false
-        val auto = mutableMapOf<Int, Boolean>()
-
-        override fun load() = saved
-
-        override fun save(value: String) {
-            check(!storeFailed)
-            saved = value
-        }
-
-        override fun applyCarrierConfig(
-            subId: Int,
-            overrides: Map<String, Boolean>,
-        ) = runCatching { overrideCarrierConfigDirect(subId, overrides) }
-
-        var failClear = false
-
-        val switches = mutableMapOf<Int, Boolean>()
-        val switchCalls = mutableListOf<Pair<Int, Boolean>>()
-        val config = mutableMapOf<Int, Map<String, Boolean>>()
-        var defaultId = 1
-        var subs = listOf(SubMeta(1, 0, "data"), SubMeta(2, 1, "calling"))
-        var onSetCrossSim: (Int, Boolean) -> Unit = { _, _ -> }
-        var exclusions: Result<List<String>> = Result.success(emptyList())
-        var exclusionSucceeds = true
-        var connectivity = ""
-        var exclusionReads = 0
-        var failExclusionReadAt = Int.MAX_VALUE
-
-        override fun getDefaultDataSubId() = defaultId
-
-        override fun getActiveSubs() = subs
-
-        override fun readCarrierConfigBooleans(
-            subId: Int,
-            keys: Set<String>,
-        ) = keys.associateWith { config[subId]?.get(it) ?: false }
-
-        override fun isAutoDataSwitchEnabled(subId: Int) = auto[subId] ?: false
-
-        override fun setAutoDataSwitchEnabled(
-            subId: Int,
-            enabled: Boolean,
-        ) {
-            auto[subId] = enabled
-        }
-
-        override fun isCrossSimCallingEnabled(subId: Int) = switches[subId] ?: false
-
-        override fun setCrossSimCallingEnabled(
-            subId: Int,
-            enabled: Boolean,
-        ) {
-            onSetCrossSim(subId, enabled)
-            switches[subId] = enabled
-            switchCalls += subId to enabled
-        }
-
-        override fun isImsRegistered(subId: Int) = false
-
-        override fun getImsRegTechnology(subId: Int) = -1
-
-        override fun readIwlanDump() = ""
-
-        override fun readConnectivityDump() = connectivity
-
-        override fun resolvePackageForUid(uid: Int) =
-            if (uid == 10234) CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE else "third.party"
-
-        override fun getGoogleVpnExclusionList(userId: Int): Result<List<String>> {
-            exclusionReads++
-            return if (exclusionReads >=
-                failExclusionReadAt
-            ) {
-                Result.failure(IllegalStateException("read failed"))
-            } else {
-                exclusions
-            }
-        }
-
-        override fun setGoogleVpnExclusionList(
-            userId: Int,
-            packages: List<String>,
-        ): Boolean {
-            if (exclusionSucceeds) exclusions = Result.success(packages)
-            return exclusionSucceeds
-        }
-
-        override fun overrideCarrierConfigDirect(
-            subId: Int,
-            overrides: Map<String, Boolean>?,
-        ) {
-            if (overrides == null) check(!failClear) { "clear failed" }
-            if (overrides == null) config.remove(subId) else config[subId] = config[subId].orEmpty() + overrides
-        }
-    }
-
     @Test fun rejectsUnauthorizedUid() {
         val engine =
             XsimDaemonEngine(
-                Fake(),
+                FakeDevice(),
                 ConfigBroker {
                     _,
                     _,
@@ -124,13 +20,13 @@ class XsimDaemonEngineTest {
                     Result.success(Unit)
                 },
                 expectedAppUid = 20000,
-                store = Fake(),
+                store = FakeDevice(),
             )
         assertTrue(runCatching { engine.getStatusJson(1234) }.exceptionOrNull() is SecurityException)
     }
 
     @Test fun kickRestoresSwitchWhenSleepFails() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine =
             XsimDaemonEngine(
                 backend,
@@ -146,7 +42,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun recordsEventsWithinBoundedHistory() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine =
             XsimDaemonEngine(
                 backend,
@@ -164,7 +60,7 @@ class XsimDaemonEngineTest {
     }
 
     private fun engine(
-        backend: Fake,
+        backend: FakeDevice,
         confirm: Boolean = true,
     ) = XsimDaemonEngine(
         backend,
@@ -180,7 +76,7 @@ class XsimDaemonEngineTest {
     ).also { if (confirm) it.confirmPair(20000, 1, 2) }
 
     @Test fun manualByDefaultAndOnlyConfirmedPairIsManaged() {
-        val backend = Fake()
+        val backend = FakeDevice()
         backend.subs += SubMeta(3, 2, "other")
         val engine = engine(backend, false)
         engine.poll()
@@ -206,7 +102,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun roleSwapRequiresExplicitResetEvenAcrossRestart() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine = engine(backend)
         engine.runFixAll(20000)
         val required = CarrierConfigSpec.requiredBooleansForRole(false)
@@ -232,7 +128,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun undoAfterRestartPreservesOtherEditsAndDisablesAutomaticRepair() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine = engine(backend)
         engine.setWatchdogEnabled(20000, true)
         engine.setIwlanVpnExcluded(20000, true)
@@ -254,7 +150,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun missingSimCanBeRestoredLaterAndStorageFailurePreventsWrites() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine = engine(backend)
         backend.storeFailed = true
         engine.setSubSwitches(20000, 2, true, true)
@@ -271,9 +167,9 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun unverifiedVpnWriteSurvivesRestoreAndDirectRemoval() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val first = engine(backend)
-        backend.failExclusionReadAt = 3
+        backend.failExclusionReadAt = backend.exclusionReads + 3
         first.setIwlanVpnExcluded(20000, true)
         backend.failExclusionReadAt = Int.MAX_VALUE
         val restarted = engine(backend, false)
@@ -286,7 +182,7 @@ class XsimDaemonEngineTest {
 
     @Test fun invalidationSurvivesRoundTripsEvenInManualMode() {
         for (observation in 0..4) {
-            val backend = Fake()
+            val backend = FakeDevice()
             val first = engine(backend)
             val active = backend.subs
             if (observation == 0) backend.defaultId = 2 else backend.subs = active.take(1)
@@ -305,7 +201,7 @@ class XsimDaemonEngineTest {
 
     @Test fun newPairStartsWithFreshHealthAndKickHistory() {
         for (vpn in listOf(false, true)) {
-            val backend = Fake()
+            val backend = FakeDevice()
             val engine = engine(backend)
             if (vpn) backend.connectivity = googleDump
             engine.runFixAll(20000)
@@ -325,7 +221,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun removalRestoresKnownSettingsButTransientUpdateDoesNot() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine = engine(backend)
         engine.runKickIwlan(20000)
         backend.uid = -1
@@ -345,11 +241,11 @@ class XsimDaemonEngineTest {
 
     @Test fun failedVpnWriteAndReadNeverKickAndReportFailures() {
         for (failRead in listOf(false, true)) {
-            val backend = Fake()
+            val backend = FakeDevice()
             backend.connectivity = googleDump
             backend.exclusionSucceeds = false
-            if (failRead) backend.failExclusionReadAt = 2
             val engine = engine(backend)
+            if (failRead) backend.failExclusionReadAt = backend.exclusionReads + 2
             engine.runFixAll(20000)
             assertTrue(backend.switchCalls.none { !it.second })
             val events = StatusJsonCodec.decodeEvents(engine.getRecentEventsJson(20000))
@@ -360,7 +256,7 @@ class XsimDaemonEngineTest {
 
     @Test fun successfulExclusionWaitsForSnapshotAndOtherVpnsSuppressKick() {
         for (thirdParty in listOf(false, true)) {
-            val backend = Fake()
+            val backend = FakeDevice()
             val otherVpn =
                 if (thirdParty) {
                     "\nNetworkAgentInfo{network{106} nc{Transports: VPN Uid: 1000 OwnerUid: 10235}}"
@@ -390,7 +286,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun snapshotKeepsMissingIwlanUnknownAndReportsVpnErrorAndDaemonMetadata() {
-        val backend = Fake()
+        val backend = FakeDevice()
         backend.exclusions = Result.failure(IllegalStateException("service unavailable"))
         val engine = engine(backend)
         val snapshot = StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000))
@@ -410,7 +306,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun loopbackWakeupOnlyPublishesWhenWatchdogDisabled() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine = engine(backend)
         engine.setWatchdogEnabled(20000, false)
         val published = java.util.concurrent.CountDownLatch(1)
@@ -426,7 +322,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun manualFixClearsExhaustedConfigRetryBudget() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val machine = SelfHealStateMachine()
         repeat(3) { machine.recordConfigApplyResult(1, false, 100, true) }
         val engine =
@@ -448,7 +344,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun verifiesEveryRequiredConfigKeyBeforeCountingRecovery() {
-        val backend = Fake()
+        val backend = FakeDevice()
         val engine =
             XsimDaemonEngine(
                 backend,
@@ -470,7 +366,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun manualKickWithoutCallingSimsHasNoEffects() {
-        val backend = Fake()
+        val backend = FakeDevice()
         backend.subs = listOf(SubMeta(1, 0, "data"))
         val engine =
             XsimDaemonEngine(
@@ -489,7 +385,7 @@ class XsimDaemonEngineTest {
 
     @Test fun manualAndAutomaticKickFailuresAreLogged() {
         for (manual in listOf(true, false)) {
-            val backend = Fake()
+            val backend = FakeDevice()
             backend.onSetCrossSim = { _, enabled -> if (!enabled) error("kick failed") }
             val engine =
                 XsimDaemonEngine(
@@ -514,7 +410,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun restoreFailureIsSuppressedOnPrimaryKickFailure() {
-        val backend = Fake()
+        val backend = FakeDevice()
         backend.subs = backend.subs + SubMeta(3, 2, "calling 2")
         val primaryError = IllegalStateException("primary failure")
         val restoreFailure = IllegalStateException("restore failure")
@@ -542,7 +438,7 @@ class XsimDaemonEngineTest {
     }
 
     @Test fun restoreFailureWithoutPrimaryFailureIsLogged() {
-        val backend = Fake()
+        val backend = FakeDevice()
         backend.onSetCrossSim = { _, enabled -> if (enabled) error("restore failed") }
         val engine = engine(backend)
         engine.runKickIwlan(20000)

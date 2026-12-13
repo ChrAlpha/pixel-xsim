@@ -1,0 +1,19 @@
+<resources>
+  <!-- Quick Settings tile -->
+  <string name="surface_tile_label">Backup calling</string>
+  <string name="surface_tile_ready">Ready</string>
+  <string name="surface_tile_attention">Needs attention</string>
+  <string name="surface_tile_not_running">Not running</string>
+
+  <!-- Alerts -->
+  <string name="surface_alert_channel">Backup calling alerts</string>
+  <string name="surface_alert_channel_description">When backup calling stops working for a while, and when it is back</string>
+  <string name="surface_alert_degraded_title">Backup calling stopped for %1$s</string>
+  <string name="surface_alert_degraded_tunnel">Registered for %1$s, but the carrier tunnel is down, so calls may not arrive.</string>
+  <string name="surface_alert_recovered_title">Backup calling is back</string>
+  <string name="surface_alert_recovered_text">%1$s receives calls again over %2$s.</string>
+
+  <!-- Launcher shortcuts -->
+  <string name="surface_shortcut_repair_long">Repair backup calling now</string>
+  <string name="surface_shortcut_activity_long">Backup calling activity</string>
+</resources>

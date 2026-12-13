@@ -103,16 +103,7 @@ class SelfHealStateMachine(
             actions += HealAction.KickCrossSim(calling.map { it.subId }, "vpn_unblocked")
             return result(WatchdogHealth.RECOVERING)
         }
-        val unhealthy =
-            calling
-                .filter { sim ->
-                    sim.imsRegistered != true ||
-                        when (ImsTech.fromCode(sim.imsTechCode)) {
-                            ImsTech.WIFI, ImsTech.CROSS_SIM -> sim.iwlan?.epdgConnected == false
-                            ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G -> false
-                            ImsTech.UNKNOWN -> true
-                        }
-                }.map { it.subId }
+        val unhealthy = calling.filterNot { it.backupCallingReady() }.map { it.subId }
         if (unhealthy.isEmpty()) {
             consecutiveDegradedTicks = 0
             currentKickBackoffMs = initialKickBackoffMs

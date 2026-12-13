@@ -1,0 +1,73 @@
+<resources>
+  <!-- Top app bar -->
+  <string name="activity_more">更多选项</string>
+  <string name="activity_copy_log">复制日志</string>
+  <string name="activity_share_log">分享日志</string>
+  <string name="activity_log_subject">Pixel XSIM 活动日志</string>
+
+  <!-- Time window -->
+  <string name="activity_window_6h">6 小时</string>
+  <string name="activity_window_24h">24 小时</string>
+  <string name="activity_window_all">全部</string>
+  <string name="activity_window_6h_description">过去 6 小时</string>
+  <string name="activity_window_24h_description">过去 24 小时</string>
+  <string name="activity_window_all_description">守护进程启动以来</string>
+
+  <!-- Summary -->
+  <string name="activity_summary_title">备援通话</string>
+  <string name="activity_availability_6h">过去 6 小时内可用</string>
+  <string name="activity_availability_24h">过去 24 小时内可用</string>
+  <string name="activity_availability_since_start">自守护进程%1$s前启动以来可用</string>
+  <string name="activity_availability_none">此时段内没有已确认的 SIM 组合，暂无可统计的数据</string>
+  <string name="activity_stat_interruptions">中断次数</string>
+  <string name="activity_stat_recovery">平均恢复用时</string>
+  <string name="activity_stat_last">最近一次中断</string>
+  <string name="activity_stat_none">无</string>
+
+  <!-- Timeline -->
+  <string name="activity_timeline_title">时间线</string>
+  <string name="activity_lane_backup_calling">备援通话</string>
+  <string name="activity_lane_call_path">通话路径</string>
+  <string name="activity_lane_epdg">运营商隧道</string>
+  <string name="activity_lane_roaming">数据漫游</string>
+  <string name="activity_lane_vpn">VPN</string>
+  <string name="activity_lane_auto_repair">自动修复</string>
+  <string name="activity_lane_description">%1$s：当前%2$s。%3$s</string>
+  <string name="activity_lane_share">%1$s %2$s</string>
+  <string name="activity_state_ready">可用</string>
+  <string name="activity_state_not_ready">不可用</string>
+  <string name="activity_state_no_pair">未确认 SIM 组合</string>
+  <string name="activity_state_connected">已连接</string>
+  <string name="activity_state_disconnected">未连接</string>
+  <string name="activity_state_not_used">未使用</string>
+  <string name="activity_state_roaming">漫游中</string>
+  <string name="activity_state_home">本地网络</string>
+  <string name="activity_state_vpn_blocks">阻断 WLAN 通话</string>
+  <string name="activity_state_vpn_clear">未阻断</string>
+  <string name="activity_state_repair_idle">已关闭或等待中</string>
+  <string name="activity_state_unknown">未知</string>
+  <string name="activity_state_no_data">无数据</string>
+
+  <!-- Event log -->
+  <string name="activity_events_title">事件</string>
+  <string name="activity_search_hint">搜索事件</string>
+  <string name="activity_search_clear">清除搜索内容</string>
+  <string name="activity_filter_failures">失败</string>
+  <string name="activity_filter_repairs">修复</string>
+  <string name="activity_filter_user_actions">你的操作</string>
+  <string name="activity_today">今天</string>
+  <string name="activity_yesterday">昨天</string>
+  <string name="activity_event_ok">成功</string>
+  <string name="activity_show_details">显示详情</string>
+  <string name="activity_hide_details">隐藏详情</string>
+  <string name="activity_no_matches">没有匹配的事件</string>
+  <string name="activity_no_matches_body">请尝试其他筛选条件或更长的时间范围。</string>
+  <string name="activity_clear_filters">清除筛选条件</string>
+  <string name="activity_no_events">此时段内没有事件</string>
+  <string name="activity_no_events_body">守护进程每次更改设置时都会记录一条事件。</string>
+
+  <!-- Empty page -->
+  <string name="activity_empty_title">暂无活动</string>
+  <string name="activity_empty_body">守护进程观察到已确认的 SIM 组合后，这里会显示活动记录。</string>
+  <string name="activity_unavailable_title">无法显示活动</string>
+</resources>

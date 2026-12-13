@@ -1,0 +1,59 @@
+<resources>
+  <string name="setup_title">Set up Pixel XSIM</string>
+  <string name="setup_intro">Pixel XSIM keeps backup calling working with a small daemon that runs with ADB shell access on this phone. No root needed: start it through Wireless debugging, and again after each restart.</string>
+
+  <!-- Step marks, read by screen readers -->
+  <string name="setup_step_number">Step %1$d</string>
+  <string name="setup_step_done">Done</string>
+  <string name="setup_step_current">Current step</string>
+  <string name="setup_step_upcoming">Not started</string>
+
+  <!-- Step 1: permissions -->
+  <string name="setup_permissions_title">Allow network and notifications</string>
+  <string name="setup_permissions_body">Local network access lets Pixel XSIM find Wireless debugging on this phone. A notification takes the pairing code.</string>
+  <string name="setup_permissions_done">Network and notification permissions granted</string>
+  <string name="setup_permissions_action">Grant permissions</string>
+
+  <!-- Step 2: Wireless debugging -->
+  <string name="setup_wireless_title">Turn on Wireless debugging</string>
+  <string name="setup_wireless_body">Connect to Wi-Fi. In Settings › About phone, tap Build number 7 times to turn on Developer options, then turn on Wireless debugging.</string>
+  <string name="setup_wireless_done">Wireless debugging is on.</string>
+  <string name="setup_wireless_action">Open Wireless debugging</string>
+
+  <!-- Step 3: pairing -->
+  <string name="setup_pair_title">Pair this phone</string>
+  <string name="setup_pair_body">Needed once. Tap Pair with code, choose Pair device with pairing code, then enter the 6-digit code in Pixel XSIM\'s notification. The daemon starts when pairing completes.</string>
+  <string name="setup_pair_action">Pair with code</string>
+  <string name="setup_pair_manual_action">Pair manually</string>
+
+  <!-- Step 4: start -->
+  <string name="setup_start_title">Start the daemon</string>
+  <string name="setup_start_body">Pairing starts it for you. Later, for example after a restart, start it here.</string>
+  <string name="setup_start_action">Start on %1$s:%2$d</string>
+  <string name="setup_start_searching">Looking for Wireless debugging…</string>
+  <string name="setup_start_needs_permission">Grant permissions in step 1 so Pixel XSIM can find Wireless debugging.</string>
+
+  <!-- Other ways to start -->
+  <string name="setup_other_title">Other ways to start</string>
+  <string name="setup_usb_title">Start over USB</string>
+  <string name="setup_usb_summary">Run one adb command from a computer</string>
+  <string name="setup_usb_body">Turn on USB debugging, connect this phone to a trusted computer and run:</string>
+  <string name="setup_usb_copy">Copy command</string>
+  <string name="setup_usb_clip_label">Pixel XSIM USB command</string>
+  <string name="setup_usb_connect">I ran it, connect</string>
+  <string name="setup_reconnect_title">Reconnect to a running daemon</string>
+  <string name="setup_reconnect_summary">Connect to a daemon that is already running</string>
+  <string name="setup_expanded">Expanded</string>
+  <string name="setup_collapsed">Collapsed</string>
+
+  <!-- Manual pairing -->
+  <string name="setup_manual_title">Pair manually</string>
+  <string name="setup_manual_body">In Wireless debugging, tap Pair device with pairing code and enter what it shows.</string>
+  <string name="setup_manual_pairing_address">Pairing IP address &amp; port</string>
+  <string name="setup_manual_connection_address">Connection IP address &amp; port (optional)</string>
+  <string name="setup_manual_connection_hint">Only needed when network discovery is blocked. Shown at the top of Wireless debugging.</string>
+  <string name="setup_manual_error_pairing">Enter the IP address and port, like 192.168.1.5:41234</string>
+  <string name="setup_manual_error_code">Enter all 6 digits</string>
+  <string name="setup_manual_error_connection">Enter a valid IP address and port, or leave this empty</string>
+  <string name="setup_manual_confirm">Pair</string>
+</resources>

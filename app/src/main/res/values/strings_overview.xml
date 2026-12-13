@@ -1,0 +1,54 @@
+<resources>
+  <!-- Hero -->
+  <string name="overview_verdict_ready">Backup calling ready</string>
+  <string name="overview_verdict_attention">Needs attention</string>
+  <string name="overview_verdict_no_pair">Waiting for a calling SIM</string>
+  <string name="overview_verdict_outdated">Daemon outdated</string>
+  <string name="overview_reach_cross_sim">Backup calling via %1$s</string>
+  <string name="overview_no_pair_body">Choose the SIM that should keep receiving calls through the data SIM. Repairs become available once you do.</string>
+  <string name="overview_stop_daemon">Stop daemon</string>
+  <string name="overview_auto_repair">Automatic repair</string>
+  <string name="overview_running_for">Running for</string>
+  <string name="overview_last_repair">Last repair</string>
+  <string name="overview_no_repairs">No repairs yet</string>
+
+  <!-- Call path -->
+  <string name="overview_call_path">Call path</string>
+  <string name="overview_path_vpn">VPN</string>
+  <string name="overview_path_tunnel">Tunnel</string>
+  <string name="overview_path_carrier">Carrier</string>
+  <string name="overview_path_working">working</string>
+  <string name="overview_path_unknown">unknown</string>
+  <string name="overview_path_node">%1$s, %2$s</string>
+  <string name="overview_path_description">Call path: %1$s</string>
+  <string name="overview_open_sim">Open %1$s</string>
+  <string name="overview_tunnel_checked">Tunnel and VPN checked %1$s</string>
+
+  <!-- Tiles -->
+  <string name="overview_tile_repair">Auto-repair</string>
+  <string name="overview_roaming">Roaming</string>
+  <string name="overview_vpn_none">No VPN</string>
+  <string name="overview_vpn_google">VPN by Google</string>
+  <string name="overview_vpn_covers">Covers Wi-Fi calling</string>
+  <string name="overview_vpn_bypassed">Wi-Fi calling bypasses it</string>
+  <plurals name="overview_repairs">
+    <item quantity="one">%d repair</item>
+    <item quantity="other">%d repairs</item>
+  </plurals>
+
+  <!-- Availability -->
+  <string name="overview_availability">Availability</string>
+  <string name="overview_availability_last_day">Last 24 hours</string>
+  <string name="overview_availability_since">Last %1$s</string>
+  <string name="overview_availability_empty">No measurements yet</string>
+  <string name="overview_availability_caption">%1$s · %2$s</string>
+  <string name="overview_now">Now</string>
+  <plurals name="overview_interruptions">
+    <item quantity="one">%d interruption</item>
+    <item quantity="other">%d interruptions</item>
+  </plurals>
+
+  <!-- Recent activity -->
+  <string name="overview_recent">Recent activity</string>
+  <string name="overview_see_all">See all</string>
+</resources>

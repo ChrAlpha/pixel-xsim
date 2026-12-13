@@ -13,7 +13,7 @@ interface IXsimDaemon {
     boolean isWatchdogEnabled();
     void setWatchdogEnabled(boolean enabled);
 
-    /** Returns a JSON-encoded DaemonSnapshot (dev.chralpha.pixelxsim.core.model.DaemonSnapshot). */
+    /** Returns the latest observation as a JSON-encoded DaemonSnapshot; probes only when none exists yet. */
     String getStatusJson();
 
     /** Runs full repair cycle (CarrierConfig overrides + hidden switches + VPN exclusion + iwlan kick if needed). Returns JSON list of HealEvent. */
@@ -38,4 +38,9 @@ interface IXsimDaemon {
     /** Returns JSON HealEvent list for this operation only. */
     String restoreChanges();
     String resetCarrierConfig(int subId);
+
+    /** Observes now (including the dumpsys-backed detail probe) and returns the JSON-encoded DaemonSnapshot. */
+    String refreshStatus();
+    /** Returns the JSON list of TimelineEntry recorded after sinceMs, oldest first. */
+    String getTimelineJson(long sinceMs);
 }

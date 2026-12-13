@@ -9,6 +9,16 @@ data class SubMeta(
     val subId: Int,
     val slotIndex: Int,
     val displayName: String,
+    /** The carrier name the system shows for this subscription; null when unavailable. */
+    val carrierName: String? = null,
+)
+
+/** Radio facts from ServiceState and SignalStrength. Unknown values stay null or 0 (`NETWORK_TYPE_UNKNOWN`). */
+data class RadioState(
+    val roaming: Boolean? = null,
+    val dataNetworkType: Int = 0,
+    val voiceNetworkType: Int = 0,
+    val signalLevel: Int? = null,
 )
 
 interface TelephonyBackend {
@@ -38,6 +48,12 @@ interface TelephonyBackend {
     fun isImsRegistered(subId: Int): Boolean?
 
     fun getImsRegTechnology(subId: Int): Int
+
+    /** Never throws; failures read as unknown. */
+    fun readRadioState(
+        subId: Int,
+        slotIndex: Int,
+    ): RadioState
 
     fun readIwlanDump(): String
 
@@ -104,7 +120,11 @@ class AndroidTelephonyBackend(
                     }.getOrNull()
                 }
                     ?: "SIM $id"
-            SubMeta(id, slot, name)
+            val carrier =
+                item?.let {
+                    runCatching { HiddenApiReflector.invokeCompat(it, "getCarrierName")?.toString() }.getOrNull()
+                }
+            SubMeta(id, slot, name, carrier?.takeIf { it.isNotBlank() })
         }
     }
 
@@ -210,6 +230,49 @@ class AndroidTelephonyBackend(
                 subId,
             ) as Int
         }.getOrDefault(-1)
+
+    override fun readRadioState(
+        subId: Int,
+        slotIndex: Int,
+    ): RadioState {
+        val tel =
+            runCatching { service("phone", "com.android.internal.telephony.ITelephony") }.getOrNull()
+                ?: return RadioState()
+        val pkg = "com.android.shell"
+
+        fun call(
+            method: String,
+            vararg args: Any?,
+        ) = runCatching { HiddenApiReflector.invokeCompat(tel, method, *args) }.getOrNull()
+        // Renouncing location access skips the location check (and its app-op note) on every probe. The sanitized
+        // state drops the network operator name, which comes from the subscription's carrier name instead.
+        // Android 16 reads ServiceState by slot; earlier releases by subscription.
+        val state =
+            slotIndex.takeIf { it >= 0 }?.let { call("getServiceStateForSlot", it, true, true, pkg, null) }
+                ?: call("getServiceStateForSubscriber", subId, true, true, pkg, null)
+                ?: call("getServiceStateForSubscriber", subId, pkg, null)
+        val signal = call("getSignalStrength", subId)
+        return RadioState(
+            roaming = read(state, "getRoaming") as? Boolean,
+            dataNetworkType =
+                (read(state, "getDataNetworkType") ?: call("getDataNetworkTypeForSubscriber", subId, pkg, null)) as? Int
+                    ?: 0,
+            voiceNetworkType =
+                (
+                    read(
+                        state,
+                        "getVoiceNetworkType",
+                    ) ?: call("getVoiceNetworkTypeForSubscriber", subId, pkg, null)
+                ) as? Int
+                    ?: 0,
+            signalLevel = read(signal, "getLevel") as? Int,
+        )
+    }
+
+    private fun read(
+        target: Any?,
+        getter: String,
+    ): Any? = target?.let { runCatching { HiddenApiReflector.invokeCompat(it, getter) }.getOrNull() }
 
     override fun readIwlanDump(): String = command("dumpsys", "activity", "service", "com.google.android.iwlan")
 

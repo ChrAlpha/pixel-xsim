@@ -1,0 +1,52 @@
+<resources>
+  <!-- Hero -->
+  <string name="overview_verdict_ready">备援通话已就绪</string>
+  <string name="overview_verdict_attention">需要处理</string>
+  <string name="overview_verdict_no_pair">等待选择通话 SIM</string>
+  <string name="overview_verdict_outdated">守护进程版本过旧</string>
+  <string name="overview_reach_cross_sim">通过 %1$s 备援通话</string>
+  <string name="overview_no_pair_body">请选择需要借助数据 SIM 继续接听来电的 SIM。选择后即可使用修复功能。</string>
+  <string name="overview_stop_daemon">停止守护进程</string>
+  <string name="overview_auto_repair">自动修复</string>
+  <string name="overview_running_for">已运行</string>
+  <string name="overview_last_repair">上次修复</string>
+  <string name="overview_no_repairs">尚未修复</string>
+
+  <!-- Call path -->
+  <string name="overview_call_path">通话路径</string>
+  <string name="overview_path_vpn">VPN</string>
+  <string name="overview_path_tunnel">隧道</string>
+  <string name="overview_path_carrier">运营商</string>
+  <string name="overview_path_working">正常</string>
+  <string name="overview_path_unknown">未知</string>
+  <string name="overview_path_node">%1$s，%2$s</string>
+  <string name="overview_path_description">通话路径：%1$s</string>
+  <string name="overview_open_sim">打开 %1$s</string>
+  <string name="overview_tunnel_checked">隧道与 VPN 于%1$s检查</string>
+
+  <!-- Tiles -->
+  <string name="overview_tile_repair">自动修复</string>
+  <string name="overview_roaming">漫游中</string>
+  <string name="overview_vpn_none">未使用 VPN</string>
+  <string name="overview_vpn_google">Google VPN</string>
+  <string name="overview_vpn_covers">覆盖了 WLAN 通话</string>
+  <string name="overview_vpn_bypassed">WLAN 通话不经过 VPN</string>
+  <plurals name="overview_repairs">
+    <item quantity="other">%d 次修复</item>
+  </plurals>
+
+  <!-- Availability -->
+  <string name="overview_availability">可用性</string>
+  <string name="overview_availability_last_day">最近 24 小时</string>
+  <string name="overview_availability_since">最近 %1$s</string>
+  <string name="overview_availability_empty">尚无测量数据</string>
+  <string name="overview_availability_caption">%1$s · %2$s</string>
+  <string name="overview_now">现在</string>
+  <plurals name="overview_interruptions">
+    <item quantity="other">%d 次中断</item>
+  </plurals>
+
+  <!-- Recent activity -->
+  <string name="overview_recent">最近活动</string>
+  <string name="overview_see_all">查看全部</string>
+</resources>

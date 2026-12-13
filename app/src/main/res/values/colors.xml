@@ -1,3 +1,4 @@
 <resources>
   <color name="launcher_background">#6750A4</color>
+  <color name="page">@android:color/system_neutral1_50</color>
 </resources>

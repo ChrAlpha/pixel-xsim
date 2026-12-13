@@ -1,0 +1,64 @@
+<resources>
+  <!-- SIM detail -->
+  <string name="sim_title">SIM</string>
+  <string name="sim_missing">This SIM is no longer active</string>
+  <string name="sim_missing_body">It was removed or turned off.</string>
+
+  <string name="sim_status">Status</string>
+  <string name="sim_calls">Calls</string>
+  <string name="sim_calls_registered">Registered</string>
+  <string name="sim_network">Mobile network</string>
+  <string name="sim_network_summary">%1$s · %2$s</string>
+  <string name="sim_network_summary_roaming">%1$s · %2$s · Roaming</string>
+  <string name="sim_iwlan">Wi-Fi calling tunnel</string>
+  <string name="sim_iwlan_connected">Network and carrier tunnel connected</string>
+  <string name="sim_iwlan_tunnel_down">Network connected, carrier tunnel not connected</string>
+  <string name="sim_iwlan_no_network">No network for Wi-Fi calling</string>
+
+  <string name="sim_role">Role</string>
+  <string name="sim_role_data_summary">System default data SIM</string>
+  <string name="sim_role_calling_summary">Receives backup calls</string>
+  <string name="sim_role_unassigned_summary">Not used for backup calling</string>
+  <string name="sim_change_data">Change default data SIM</string>
+  <string name="sim_use_for_calling">Use for backup calling</string>
+  <string name="sim_role_data_footer">To swap roles, change the default data SIM in Settings, then confirm the SIMs again.</string>
+
+  <string name="sim_switches">Calling switches</string>
+  <string name="sim_switch_unknown">Current value unavailable</string>
+  <string name="sim_switches_footer">Pixel XSIM records each change, so you can restore the previous values from the Settings tab.</string>
+
+  <string name="sim_carrier">Carrier settings</string>
+  <string name="sim_carrier_ok">All required carrier settings are in place</string>
+  <plurals name="sim_carrier_missing">
+    <item quantity="one">%d required setting is missing</item>
+    <item quantity="other">%d required settings are missing</item>
+  </plurals>
+  <string name="sim_overrides">Changed by Pixel XSIM</string>
+  <string name="sim_overrides_data">Data SIM overrides applied</string>
+  <string name="sim_overrides_calling">Calling SIM overrides applied</string>
+  <string name="sim_overrides_none">No overrides applied</string>
+  <string name="sim_missing_keys">Missing CarrierConfig keys</string>
+  <string name="sim_reset">Reset carrier settings</string>
+  <string name="sim_reset_summary">Clear temporary overrides on this SIM</string>
+  <string name="sim_reset_title">Reset carrier settings for %1$s?</string>
+  <string name="sim_reset_warning">This turns off automatic repair and clears ALL temporary carrier setting overrides on this SIM, including those from other apps. Persistent overrides remain. This can\'t be undone.</string>
+  <string name="sim_reset_confirm">Clear all temporary overrides</string>
+  <string name="sim_carrier_footer">Carrier overrides remain after you restore changes in Settings. Review the roles they were applied for before resetting a SIM.</string>
+
+  <string name="sim_open_settings">Open in system Settings</string>
+  <string name="sim_open_settings_summary">Backup calling, Wi-Fi calling and other SIM options</string>
+
+  <!-- Confirm SIMs -->
+  <string name="sim_confirm_title">Backup calling SIMs</string>
+  <string name="sim_confirm_intro">Backup calling lets the calling SIM make and receive calls over the data SIM\'s mobile data when it has no signal of its own. Choose the SIM that needs backup calling.</string>
+  <string name="sim_confirm_need_two">Backup calling needs a second active SIM</string>
+  <string name="sim_confirm_need_two_body">Insert or turn on another SIM, then come back here.</string>
+  <string name="sim_confirm_data_footer">Pixel XSIM always uses the system default data SIM. To swap roles, change it in Settings.</string>
+  <string name="sim_confirm_no_data">No default data SIM</string>
+  <string name="sim_confirm_no_data_summary">Choose one in Settings first</string>
+  <string name="sim_change_in_settings">Change in Settings</string>
+  <string name="sim_role_conflict">Pixel XSIM earlier applied carrier settings for the opposite roles. Before pairing with %1$s, review the previous roles and reset carrier settings on each affected SIM.</string>
+  <string name="sim_conflict_open">Review %1$s</string>
+  <string name="sim_confirm_footer">Confirming a new pair turns automatic repair off. After any SIM change, confirm the SIMs again and turn automatic repair back on if needed.</string>
+  <string name="sim_confirm">Confirm</string>
+</resources>

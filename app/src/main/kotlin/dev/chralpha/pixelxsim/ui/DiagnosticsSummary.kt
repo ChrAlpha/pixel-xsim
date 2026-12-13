@@ -3,6 +3,7 @@ package dev.chralpha.pixelxsim.ui
 import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.ImsTech
+import dev.chralpha.pixelxsim.core.model.backupCallingReady
 
 sealed interface ProblemReason {
     data object MissingDataForceHome : ProblemReason
@@ -53,14 +54,7 @@ object DiagnosticsSummary {
             if (sim.autoDataSwitchEnabled == false) problems += ProblemReason.AutoDataSwitchOff
             if (sim.crossSimEnabled == false) problems += ProblemReason.CrossSimOff
             val tech = ImsTech.fromCode(sim.imsTechCode)
-            val healthyIms =
-                sim.imsRegistered == true &&
-                    when (tech) {
-                        ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G -> true
-                        ImsTech.WIFI, ImsTech.CROSS_SIM -> sim.iwlan?.epdgConnected != false
-                        ImsTech.UNKNOWN -> false
-                    }
-            if (!healthyIms) {
+            if (!sim.backupCallingReady()) {
                 if (sim.iwlan?.networkConnected == false) problems += ProblemReason.IwlanNetworkDown
                 if (sim.iwlan?.epdgConnected == false) problems += ProblemReason.EpdgTunnelDown
                 if (sim.imsRegistered != true || tech == ImsTech.UNKNOWN) problems += ProblemReason.ImsNotRegistered

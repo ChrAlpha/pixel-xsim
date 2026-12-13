@@ -1,0 +1,19 @@
+<resources>
+  <!-- Quick Settings tile -->
+  <string name="surface_tile_label">备援通话</string>
+  <string name="surface_tile_ready">已就绪</string>
+  <string name="surface_tile_attention">需要处理</string>
+  <string name="surface_tile_not_running">未运行</string>
+
+  <!-- Alerts -->
+  <string name="surface_alert_channel">备援通话提醒</string>
+  <string name="surface_alert_channel_description">备援通话持续中断时，以及恢复后提醒</string>
+  <string name="surface_alert_degraded_title">%1$s 的备援通话已中断</string>
+  <string name="surface_alert_degraded_tunnel">已注册%1$s，但运营商隧道未连接，来电可能无法接通。</string>
+  <string name="surface_alert_recovered_title">备援通话已恢复</string>
+  <string name="surface_alert_recovered_text">%1$s 已可再次通过%2$s接听来电。</string>
+
+  <!-- Launcher shortcuts -->
+  <string name="surface_shortcut_repair_long">立即修复备援通话</string>
+  <string name="surface_shortcut_activity_long">备援通话活动记录</string>
+</resources>

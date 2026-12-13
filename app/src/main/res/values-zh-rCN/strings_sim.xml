@@ -1,0 +1,63 @@
+<resources>
+  <!-- SIM detail -->
+  <string name="sim_title">SIM</string>
+  <string name="sim_missing">这张 SIM 已不再处于启用状态</string>
+  <string name="sim_missing_body">它已被移除或停用。</string>
+
+  <string name="sim_status">状态</string>
+  <string name="sim_calls">通话</string>
+  <string name="sim_calls_registered">已注册</string>
+  <string name="sim_network">移动网络</string>
+  <string name="sim_network_summary">%1$s · %2$s</string>
+  <string name="sim_network_summary_roaming">%1$s · %2$s · 漫游中</string>
+  <string name="sim_iwlan">WLAN 通话隧道</string>
+  <string name="sim_iwlan_connected">网络和运营商隧道均已连接</string>
+  <string name="sim_iwlan_tunnel_down">网络已连接，运营商隧道未连接</string>
+  <string name="sim_iwlan_no_network">WLAN 通话没有可用网络</string>
+
+  <string name="sim_role">角色</string>
+  <string name="sim_role_data_summary">系统默认数据 SIM</string>
+  <string name="sim_role_calling_summary">接收备援来电</string>
+  <string name="sim_role_unassigned_summary">未用于备援通话</string>
+  <string name="sim_change_data">更改默认数据 SIM</string>
+  <string name="sim_use_for_calling">用于备援通话</string>
+  <string name="sim_role_data_footer">要交换角色，请在系统设置中更改默认数据 SIM，然后重新确认 SIM。</string>
+
+  <string name="sim_switches">通话开关</string>
+  <string name="sim_switch_unknown">无法读取当前状态</string>
+  <string name="sim_switches_footer">Pixel XSIM 会记录每次更改，你可以在“设置”标签页中恢复之前的值。</string>
+
+  <string name="sim_carrier">运营商配置</string>
+  <string name="sim_carrier_ok">所需运营商配置均已就绪</string>
+  <plurals name="sim_carrier_missing">
+    <item quantity="other">缺少 %d 项必需配置</item>
+  </plurals>
+  <string name="sim_overrides">Pixel XSIM 所做的更改</string>
+  <string name="sim_overrides_data">已应用数据 SIM 覆盖项</string>
+  <string name="sim_overrides_calling">已应用通话 SIM 覆盖项</string>
+  <string name="sim_overrides_none">未应用覆盖项</string>
+  <string name="sim_missing_keys">缺少的 CarrierConfig 键</string>
+  <string name="sim_reset">重置运营商配置</string>
+  <string name="sim_reset_summary">清除这张 SIM 的临时覆盖项</string>
+  <string name="sim_reset_title">要重置 %1$s 的运营商配置吗？</string>
+  <string name="sim_reset_warning">此操作将关闭自动修复，并清除这张 SIM 的全部临时运营商配置覆盖项，包括其他应用设置的覆盖项。持久覆盖项会保留。此操作无法撤销。</string>
+  <string name="sim_reset_confirm">清除全部临时覆盖项</string>
+  <string name="sim_carrier_footer">在设置中恢复更改后，运营商配置覆盖项仍会保留。重置某张 SIM 前，请先检查这些覆盖项当初对应的角色。</string>
+
+  <string name="sim_open_settings">在系统设置中打开</string>
+  <string name="sim_open_settings_summary">备援通话、WLAN 通话及其他 SIM 选项</string>
+
+  <!-- Confirm SIMs -->
+  <string name="sim_confirm_title">备援通话 SIM</string>
+  <string name="sim_confirm_intro">备援通话让通话 SIM 在自身没有信号时，借用数据 SIM 的移动数据拨打和接听电话。请选择需要备援通话的 SIM。</string>
+  <string name="sim_confirm_need_two">备援通话需要第二张已启用的 SIM</string>
+  <string name="sim_confirm_need_two_body">请插入或启用另一张 SIM，然后回到这里。</string>
+  <string name="sim_confirm_data_footer">Pixel XSIM 始终使用系统默认数据 SIM。要交换角色，请在系统设置中更改。</string>
+  <string name="sim_confirm_no_data">未设置默认数据 SIM</string>
+  <string name="sim_confirm_no_data_summary">请先在系统设置中选择</string>
+  <string name="sim_change_in_settings">在系统设置中更改</string>
+  <string name="sim_role_conflict">Pixel XSIM 之前按相反的角色写入了运营商配置。与 %1$s 配对前，请检查之前的角色，并分别重置每张受影响 SIM 的运营商配置。</string>
+  <string name="sim_conflict_open">查看 %1$s</string>
+  <string name="sim_confirm_footer">确认新的组合会关闭自动修复。每次换卡后，请重新确认 SIM，并按需重新开启自动修复。</string>
+  <string name="sim_confirm">确认</string>
+</resources>
