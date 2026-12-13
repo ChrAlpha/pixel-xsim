@@ -6,6 +6,8 @@ package dev.chralpha.pixelxsim.daemon
 object XsimContracts {
     const val BINDER_PROVIDER_AUTHORITY_SUFFIX = ".xsim.binder"
     const val BINDER_METHOD_DELIVER = "deliverBinder"
+    const val BINDER_METHOD_CONTROL = "controlState"
+    const val EXTRA_CONTROL_STATE = "xsim_control_state"
     const val EXTRA_DAEMON_BINDER = "xsim_daemon_binder"
     const val EXTRA_CLIENT_TOKEN_BINDER = "xsim_client_token_binder"
 
