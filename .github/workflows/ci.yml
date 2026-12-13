@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "17093898"
+          packages: "platforms;android-37.0 build-tools;37.0.0 platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install ktlint
+        run: |
+          curl -sSLO https://github.com/pinterest/ktlint/releases/download/1.7.1/ktlint
+          chmod +x ktlint
+          sudo mv ktlint /usr/local/bin/ktlint
+
+      - name: Check Kotlin formatting (ktlint)
+        run: ktlint "core/src/**/*.kt" "daemon/src/**/*.kt" "app/src/**/*.kt"
+
+      - name: Run unit tests
+        run: ./gradlew :core:test :daemon:testDebugUnitTest :app:testDebugUnitTest --stacktrace
+
+      - name: Run Android Lint & assemble debug/release APKs
+        run: ./gradlew :app:lintDebug :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Verify APK artifact invariants
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          test -f "app/build/outputs/apk/release/app-release-unsigned.apk"
+          # Verify no custom JNI .so libraries and 16KB ELF page alignment for any bundled AndroidX .so
+          TMPD=$(mktemp -d)
+          trap 'rm -rf "$TMPD"' EXIT
+          unzip -q "$APK" "classes*.dex" -d "$TMPD"
+          unzip -Z1 "$APK" > "$TMPD/entries.txt"
+          if grep -q '\.so$' "$TMPD/entries.txt"; then
+            unzip -q "$APK" "lib/*/*.so" -d "$TMPD"
+            for so in "$TMPD"/lib/*/*.so; do
+              [ -f "$so" ] || continue
+              base=$(basename "$so")
+              if [ "$base" != "libandroidx.graphics.path.so" ]; then
+                echo "ERROR: Unexpected native .so library in APK: $base"
+                exit 1
+              fi
+              if readelf -lW "$so" | awk '/LOAD/ { if ($NF != "0x4000" && $NF != "0x10000") exit 1 }'; then
+                echo "Verified 16KB ELF alignment for $base"
+              else
+                echo "ERROR: $base is not 16KB ELF page-aligned"
+                exit 1
+              fi
+            done
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 "$APK"
+          # Verify critical manifest components and permissions via aapt2
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          DEXDUMP="$ANDROID_HOME/build-tools/37.0.0/dexdump"
+          BADGING=$("$AAPT2" dump badging "$APK")
+          grep -q "android.permission.ACCESS_LOCAL_NETWORK" <<< "$BADGING"
+          grep -q "android.permission.USE_LOOPBACK_INTERFACE" <<< "$BADGING"
+          XMLTREE=$("$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml)
+          grep -q "XsimConfigBrokerInstrumentation" <<< "$XMLTREE"
+          grep -q "XsimBinderProvider" <<< "$XMLTREE"
+          grep -q "WirelessPairingService" <<< "$XMLTREE"
+          # Verify XsimDaemon is packaged for app_process and compileOnly hidden-stubs are not leaked
+          "$DEXDUMP" -f "$TMPD"/classes*.dex > "$TMPD/dex-dump.txt"
+          grep "Class descriptor" "$TMPD/dex-dump.txt" > "$TMPD/dex-classes.txt"
+          grep -q "Ldev/chralpha/pixelxsim/daemon/XsimDaemon;" "$TMPD/dex-classes.txt"
+          if grep -q "Landroid/app/IInstrumentationWatcher" "$TMPD/dex-classes.txt"; then
+            echo "ERROR: hidden-stubs class leaked into APK DEX"
+            exit 1
+          fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixel-xsim-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

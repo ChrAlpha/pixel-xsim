@@ -1,0 +1,57 @@
+package dev.chralpha.pixelxsim.ipc
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
+import android.os.Process
+import dev.chralpha.pixelxsim.daemon.XsimContracts
+
+class XsimBinderProvider : ContentProvider() {
+    override fun call(
+        method: String,
+        arg: String?,
+        extras: Bundle?,
+    ): Bundle {
+        val callerUid = Binder.getCallingUid()
+        if (callerUid != Process.SHELL_UID && callerUid != 0) throw SecurityException("Unauthorized caller UID")
+        if (method != XsimContracts.BINDER_METHOD_DELIVER) return Bundle()
+        val binder =
+            extras?.getBinder(XsimContracts.EXTRA_DAEMON_BINDER)
+                ?: throw IllegalArgumentException("Missing daemon Binder")
+        DaemonConnectionHolder.onBinderDelivered(binder)
+        return Bundle().apply { putBinder(XsimContracts.EXTRA_CLIENT_TOKEN_BINDER, DaemonConnectionHolder.clientToken) }
+    }
+
+    override fun onCreate(): Boolean = true
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor? = null
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(
+        uri: Uri,
+        values: ContentValues?,
+    ): Uri? = null
+
+    override fun delete(
+        uri: Uri,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Int = 0
+
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Int = 0
+}

@@ -1,0 +1,5 @@
+[tools]
+java = "temurin-21.0.13.1+2.0.LTS"
+android-sdk = "24.0"
+gradle = "9.8.2"
+ktlint = "1.7.1"

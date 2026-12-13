@@ -1,0 +1,22 @@
+# Worktrees & local tooling
+.worktrees/
+local.properties
+
+# Gradle & build outputs
+.gradle/
+**/build/
+*.apk
+*.aab
+*.dex
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Signing keys & secrets
+*.jks
+*.keystore
+*.p12
+.env
+.env.*

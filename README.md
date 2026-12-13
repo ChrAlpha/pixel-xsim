@@ -1,0 +1,34 @@
+# Pixel XSIM
+
+Pixel XSIM is a Route A, device-local Android tool that helps keep backup calling available across SIMs. It uses no root access and no Shizuku. The project targets Android 16, Android 17, and Android 18 Beta, with Wireless Debugging and local network permissions handled by Android's supported interfaces.
+
+## How it works
+
+The app discovers Android Debug Bridge Wireless Debugging services through mDNS, pairs over TLS using the platform-compatible ADB SPAKE2 flow, and stores its device-local ADB key in app-private storage. The key is excluded from Android backup. With the user's Wireless Debugging authorization, the app starts a UID 2000 `app_process` daemon.
+
+The daemon monitors SIM, IMS, VPN, and `iwlan` state. When required, it asks a separate instrumentation broker to apply CarrierConfig overrides through `UiAutomation`, aligns hidden telephony switches, and can exclude `com.google.android.iwlan` from VPN by Google. A watchdog monitors service health and attempts recovery when the observed state degrades.
+
+## Usage
+
+1. Install and open Pixel XSIM, then grant the requested local network and notification permissions.
+2. Enable Developer options and Wireless debugging. Choose **Pair via Wireless Debugging**, open **Pair device with pairing code**, and submit the displayed six-digit code from the pairing notification. The app then locates the ADB connection service and starts the daemon.
+3. If notification replies or mDNS are unavailable, use **Manual Pair** with the pairing endpoint and code shown in Android Settings. Once paired, select the discovered connection endpoint to start the daemon.
+4. For USB activation, connect the phone to a trusted computer, enable USB debugging, and run the copyable `adb shell` command shown in the app. Return to Pixel XSIM and choose **Reconnect Running Daemon**.
+5. Review the diagnosis and use **Fix Everything Now** or **Kick iwlan** when needed. If a third-party TUN VPN covers system UID 1000, add `com.google.android.iwlan` to that VPN's bypass or exclusion list.
+
+Wireless Debugging authorization is controlled by Android and may need to be renewed after pairing records are cleared. The daemon runs only while the device permits its app-process runtime and network access.
+
+## Build and test
+
+The repository uses mise to select the required build tools. From the project root run:
+
+```bash
+mise install
+mise x -- ./gradlew :core:test :daemon:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+```
+
+Kotlin formatting can be checked with:
+
+```bash
+mise x -- ktlint "core/src/**/*.kt" "daemon/src/**/*.kt" "app/src/**/*.kt"
+```
