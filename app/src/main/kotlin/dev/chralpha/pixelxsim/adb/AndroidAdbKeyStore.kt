@@ -1,5 +1,6 @@
 package dev.chralpha.pixelxsim.adb
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -7,21 +8,22 @@ import android.util.Base64
 import androidx.core.content.edit
 import dev.chralpha.pixelxsim.core.crypto.AndroidPubkey
 import dev.chralpha.pixelxsim.core.crypto.X509SelfSigned
-import java.io.ByteArrayInputStream
-import java.security.KeyPair
+import java.net.Socket
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.Principal
 import java.security.PrivateKey
+import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.X509ExtendedKeyManager
+import javax.net.ssl.X509ExtendedTrustManager
 
 class AndroidAdbKeyStore(
     context: Context,
@@ -71,35 +73,100 @@ class AndroidAdbKeyStore(
         return Keys(pair.private, certificate)
     }
 
-    fun createSslContext(keys: Keys): SSLContext {
-        val keyStore =
-            KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-                load(null)
-                setKeyEntry("adb", keys.privateKey, CharArray(0), arrayOf(keys.certificate))
+    fun createSslContext(keys: Keys): SSLContext = createSslContext(keys.privateKey, keys.certificate)
+
+    internal class AdbKeyManager(
+        private val privateKey: PrivateKey,
+        private val certificate: X509Certificate,
+    ) : X509ExtendedKeyManager() {
+        private val alias = "adb"
+
+        // adbd's issuer list does not identify our paired, self-signed RSA certificate.
+        override fun chooseClientAlias(
+            keyType: Array<out String>?,
+            issuers: Array<out Principal>?,
+            socket: Socket?,
+        ): String? = alias.takeIf { keyType.isNullOrEmpty() || keyType.any { it.contains("RSA", ignoreCase = true) } }
+
+        override fun chooseEngineClientAlias(
+            keyType: Array<out String>?,
+            issuers: Array<out Principal>?,
+            engine: SSLEngine?,
+        ): String? = chooseClientAlias(keyType, issuers, null)
+
+        override fun getClientAliases(
+            keyType: String?,
+            issuers: Array<out Principal>?,
+        ): Array<String> =
+            if (keyType == null ||
+                keyType.contains("RSA", ignoreCase = true)
+            ) {
+                arrayOf(alias)
+            } else {
+                emptyArray()
             }
-        val keyManagers =
-            KeyManagerFactory
-                .getInstance(KeyManagerFactory.getDefaultAlgorithm())
-                .apply {
-                    init(keyStore, CharArray(0))
-                }.keyManagers
-        val trust =
-            arrayOf<TrustManager>(
-                object : X509TrustManager {
-                    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
-                    override fun checkClientTrusted(
-                        chain: Array<out X509Certificate>?,
-                        authType: String?,
-                    ) = Unit
+        override fun getCertificateChain(alias: String?): Array<X509Certificate>? =
+            if (alias == this.alias) arrayOf(certificate) else null
 
-                    override fun checkServerTrusted(
-                        chain: Array<out X509Certificate>?,
-                        authType: String?,
-                    ) = Unit
-                },
-            )
-        return SSLContext.getInstance("TLSv1.3").apply { init(keyManagers, trust, null) }
+        override fun getPrivateKey(alias: String?): PrivateKey? = privateKey.takeIf { alias == this.alias }
+
+        override fun getServerAliases(
+            keyType: String?,
+            issuers: Array<out Principal>?,
+        ): Array<String>? = null
+
+        override fun chooseServerAlias(
+            keyType: String?,
+            issuers: Array<out Principal>?,
+            socket: Socket?,
+        ): String? = null
+
+        override fun chooseEngineServerAlias(
+            keyType: String?,
+            issuers: Array<out Principal>?,
+            engine: SSLEngine?,
+        ): String? = null
+    }
+
+    // Pairing authenticates via SPAKE2 and the TLS exporter. On connect, adbd checks our paired key.
+    @SuppressLint("CustomX509TrustManager")
+    private object AdbTrustManager : X509ExtendedTrustManager() {
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+
+        override fun checkClientTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun checkServerTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun checkClientTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+            socket: Socket?,
+        ) = Unit
+
+        override fun checkServerTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+            socket: Socket?,
+        ) = Unit
+
+        override fun checkClientTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+            engine: SSLEngine?,
+        ) = Unit
+
+        override fun checkServerTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+            engine: SSLEngine?,
+        ) = Unit
     }
 
     private fun encrypt(value: ByteArray): ByteArray {
@@ -137,6 +204,14 @@ class AndroidAdbKeyStore(
     }
 
     companion object {
+        fun createSslContext(
+            privateKey: PrivateKey,
+            certificate: X509Certificate,
+        ): SSLContext =
+            SSLContext.getInstance("TLSv1.3").apply {
+                init(arrayOf(AdbKeyManager(privateKey, certificate)), arrayOf(AdbTrustManager), SecureRandom())
+            }
+
         private const val KEY_ALIAS = "pixel-xsim-adb-key-encryption"
         private const val CERT = "certificate"
         private const val PRIVATE_KEY = "private_key"

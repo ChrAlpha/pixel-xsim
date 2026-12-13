@@ -1,5 +1,6 @@
 package dev.chralpha.pixelxsim
 
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -27,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +36,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.chralpha.pixelxsim.ui.DashboardScreen
@@ -65,23 +72,66 @@ private fun PixelXsimApp(viewModel: MainViewModel = viewModel()) {
             dynamicLightColorScheme(context)
         }
     var manualPair by remember { mutableStateOf(false) }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    var pendingPairAfterGrant by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = context as Activity
+
+    fun isGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    fun syncPermissions() {
+        viewModel.updatePermissions(
+            PermissionPolicy.hasLocalNetworkPermission(Build.VERSION.SDK_INT, ::isGranted),
+            PermissionPolicy.hasNotificationPermission(Build.VERSION.SDK_INT, ::isGranted),
+        )
+    }
+
+    fun startPairing() {
+        pendingPairAfterGrant = false
+        viewModel.startPairingService()
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+    }
+
+    val permissions =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            syncPermissions()
+            val missing = PermissionPolicy.missingPermissions(Build.VERSION.SDK_INT, ::isGranted)
+            if (missing.isEmpty()) {
+                if (pendingPairAfterGrant) startPairing()
+            } else {
+                pendingPairAfterGrant = false
+                if (missing.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }) {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            "package:${context.packageName}".toUri(),
+                        ),
+                    )
+                }
+            }
+        }
 
     fun requestPermissions() {
-        val wanted =
-            listOfNotNull(
-                PermissionPolicy.requiredLocalNetworkPermission(Build.VERSION.SDK_INT),
-                if (PermissionPolicy.requiresNotificationPermission(Build.VERSION.SDK_INT)) {
-                    "android.permission.POST_NOTIFICATIONS"
-                } else {
-                    null
-                },
-            ).filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+        val wanted = PermissionPolicy.missingPermissions(Build.VERSION.SDK_INT, ::isGranted)
         if (wanted.isNotEmpty()) permissions.launch(wanted.toTypedArray())
     }
-    DisposableEffect(viewModel) {
-        viewModel.setForeground(true)
-        onDispose { viewModel.setForeground(false) }
+    DisposableEffect(viewModel, lifecycleOwner) {
+        syncPermissions()
+        viewModel.setForeground(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> viewModel.setForeground(true)
+                    Lifecycle.Event.ON_STOP -> viewModel.setForeground(false)
+                    Lifecycle.Event.ON_RESUME -> syncPermissions()
+                    else -> Unit
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setForeground(false)
+        }
     }
     MaterialTheme(colorScheme = colorScheme) {
         Scaffold(topBar = {
@@ -111,23 +161,11 @@ private fun PixelXsimApp(viewModel: MainViewModel = viewModel()) {
                 modifier = Modifier.padding(padding),
                 onGrantPermissions = ::requestPermissions,
                 onPair = {
-                    val missing =
-                        listOfNotNull(
-                            PermissionPolicy.requiredLocalNetworkPermission(Build.VERSION.SDK_INT),
-                            if (PermissionPolicy.requiresNotificationPermission(
-                                    Build.VERSION.SDK_INT,
-                                )
-                            ) {
-                                "android.permission.POST_NOTIFICATIONS"
-                            } else {
-                                null
-                            },
-                        ).any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
-                    if (missing) {
+                    if (PermissionPolicy.missingPermissions(Build.VERSION.SDK_INT, ::isGranted).isNotEmpty()) {
+                        pendingPairAfterGrant = true
                         requestPermissions()
                     } else {
-                        viewModel.startPairingService()
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                        startPairing()
                     }
                 },
                 onManualPair = { manualPair = true },
