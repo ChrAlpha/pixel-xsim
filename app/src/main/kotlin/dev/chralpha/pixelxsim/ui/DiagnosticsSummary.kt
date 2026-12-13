@@ -67,9 +67,7 @@ object DiagnosticsSummary {
             }
         }
         val covering = snapshot.vpns.filter { it.coversUid1000 }
-        if (covering.any { it.ownerPackage == CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE } &&
-            snapshot.vpnByGoogleExcludesIwlan != true
-        ) {
+        if (covering.any { it.ownerPackage == CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE }) {
             problems += ProblemReason.VpnByGoogleBlocksIwlan
         }
         covering.filter { it.ownerPackage != CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE }.forEach {

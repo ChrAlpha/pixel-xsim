@@ -3,6 +3,7 @@ package dev.chralpha.pixelxsim.daemon
 import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
+import dev.chralpha.pixelxsim.core.model.WatchdogHealth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -157,6 +158,39 @@ class XsimDaemonEngineTest {
         }
     }
 
+    @Test fun restartReplacesStaleRoleBundlesForDdsSwapsBeforeAndAfterStartup() {
+        for (swapBeforeStartup in listOf(true, false)) {
+            val backend = Fake()
+            val first = engine(backend)
+            first.runFixAll(20000)
+            assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[1])
+            assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[2])
+            first.shutdown(20000)
+            backend.config[1] = CarrierConfigSpec.requiredBooleansForRole(false) + ("force_home_network_bool" to true)
+            backend.config[2] = backend.config.getValue(2) + ("force_home_network_bool" to true)
+            if (swapBeforeStartup) backend.defaultId = 2
+            val restarted = engine(backend)
+            val before = StatusJsonCodec.decodeSnapshot(restarted.getStatusJson(20000))
+            assertTrue(before.subs.all { it.missingCarrierConfigKeys.isEmpty() })
+            restarted.runFixAll(20000)
+            if (!swapBeforeStartup) {
+                assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[1])
+                assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[2])
+                backend.defaultId = 2
+                restarted.runFixAll(20000)
+            }
+            assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[1])
+            assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[2])
+            val events = StatusJsonCodec.decodeEvents(restarted.getRecentEventsJson(20000))
+            assertEquals(if (swapBeforeStartup) 2 else 4, events.count { it.op == "carrier_config" && it.ok })
+            restarted.runFixAll(20000)
+            assertEquals(
+                events.count { it.op == "carrier_config" },
+                StatusJsonCodec.decodeEvents(restarted.getRecentEventsJson(20000)).count { it.op == "carrier_config" },
+            )
+        }
+    }
+
     private val googleDump = "NetworkAgentInfo{network{105} nc{Transports: VPN Uid: 1000 OwnerUid: 10234}}"
 
     @Test fun failedVpnWriteAndReadNeverKickAndReportFailures() {
@@ -177,15 +211,28 @@ class XsimDaemonEngineTest {
     @Test fun successfulExclusionWaitsForSnapshotAndOtherVpnsSuppressKick() {
         for (thirdParty in listOf(false, true)) {
             val backend = Fake()
-            backend.connectivity = googleDump +
+            val otherVpn =
                 if (thirdParty) {
                     "\nNetworkAgentInfo{network{106} nc{Transports: VPN Uid: 1000 OwnerUid: 10235}}"
                 } else {
                     ""
                 }
+            backend.connectivity = googleDump + otherVpn
             val engine = engine(backend)
             engine.runFixAll(20000)
+            assertTrue(CarrierConfigSpec.IWLAN_PACKAGE in backend.exclusions.getOrThrow())
             assertTrue(backend.switchCalls.none { !it.second })
+            engine.runFixAll(20000)
+            assertTrue(backend.switchCalls.none { !it.second })
+            assertEquals(
+                WatchdogHealth.BLOCKED_BY_VPN,
+                StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000)).watchdogHealth,
+            )
+            val events = StatusJsonCodec.decodeEvents(engine.getRecentEventsJson(20000))
+            assertEquals(1, events.count { it.op == "vpn_exclusion" })
+            backend.connectivity =
+                "NetworkAgentInfo{network{105} nc{Transports: VPN Uids: <{0-999, 1001-99999}> OwnerUid: 10234}}" +
+                otherVpn
             engine.runFixAll(20000)
             assertEquals(!thirdParty, backend.switchCalls.any { it == 2 to false })
             assertTrue(backend.switchCalls.none { it == 1 to false })

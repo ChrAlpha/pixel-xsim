@@ -64,8 +64,8 @@ class SelfHealStateMachine(
             return result(WatchdogHealth.IDLE)
         }
         for (sim in snapshot.subs) {
-            val roleChanged = lastAppliedIsDefaultData[sim.subId]?.let { it != sim.isDefaultData } == true
-            if (sim.missingCarrierConfigKeys.isEmpty() && !roleChanged) {
+            val roleConfirmed = lastAppliedIsDefaultData[sim.subId] == sim.isDefaultData
+            if (sim.missingCarrierConfigKeys.isEmpty() && roleConfirmed) {
                 configFailures.remove(sim.subId)
                 nextConfigRetryAtMs.remove(sim.subId)
             } else if (nowMs >= (nextConfigRetryAtMs[sim.subId] ?: 0L)) {
@@ -94,13 +94,15 @@ class SelfHealStateMachine(
         ) {
             actions += HealAction.ExcludeIwlanFromGoogleVpn
         }
-        val vpnBlocking =
-            covering.any {
-                it.ownerPackage != CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE || snapshot.vpnByGoogleExcludesIwlan != true
-            }
+        val vpnBlocking = covering.isNotEmpty()
         val vpnJustUnblocked = wasVpnBlockingUid1000 && !vpnBlocking
         wasVpnBlockingUid1000 = vpnBlocking
         if (vpnBlocking) return result(WatchdogHealth.BLOCKED_BY_VPN)
+        if (vpnJustUnblocked) {
+            consecutiveDegradedTicks = 0
+            actions += HealAction.KickCrossSim(calling.map { it.subId }, "vpn_unblocked")
+            return result(WatchdogHealth.RECOVERING)
+        }
         val unhealthy =
             calling
                 .filter { sim ->
@@ -116,9 +118,9 @@ class SelfHealStateMachine(
             currentKickBackoffMs = initialKickBackoffMs
             return result(WatchdogHealth.HEALTHY)
         }
-        if (!vpnJustUnblocked) consecutiveDegradedTicks++
-        if ((vpnJustUnblocked || consecutiveDegradedTicks >= kickDebounceTicks) && nowMs >= nextKickAllowedAtMs) {
-            actions += HealAction.KickCrossSim(unhealthy, if (vpnJustUnblocked) "vpn_unblocked" else "ims_unregistered")
+        consecutiveDegradedTicks++
+        if (consecutiveDegradedTicks >= kickDebounceTicks && nowMs >= nextKickAllowedAtMs) {
+            actions += HealAction.KickCrossSim(unhealthy, "ims_unregistered")
         }
         return result(if (actions.isEmpty()) WatchdogHealth.DEGRADED else WatchdogHealth.RECOVERING)
     }

@@ -86,6 +86,17 @@ class DiagnosticsSummaryTest {
         assertEquals(1, epdg.problems.count { it == ProblemReason.EpdgTunnelDown })
     }
 
+    @Test
+    fun googleVpnStillWarnsAfterExclusionUntilUidCoverageClears() {
+        val google = VpnNetworkInfo(1000, "com.google.android.apps.privacy.wildlife", true)
+        val blocked = DiagnosticsSummary.evaluate(snapshot(vpns = listOf(google), googleExcluded = true))
+        assertFalse(blocked.healthy)
+        assertEquals(listOf(ProblemReason.VpnByGoogleBlocksIwlan), blocked.problems)
+        val cleared = DiagnosticsSummary.evaluate(snapshot(vpns = listOf(google.copy(coversUid1000 = false))))
+        assertTrue(cleared.healthy)
+        assertTrue(cleared.problems.isEmpty())
+    }
+
     @Test fun cellularImsAndWifiWithoutIwlanDumpStayHealthy() {
         for (tech in listOf(0, 3, 4)) {
             val sim = snapshot().subs.last().copy(imsTechCode = tech, iwlan = IwlanSubState(2, false, false))

@@ -10,7 +10,6 @@ import dev.chralpha.pixelxsim.core.model.SimStatus
 import dev.chralpha.pixelxsim.core.model.VpnNetworkInfo
 import dev.chralpha.pixelxsim.core.model.WatchdogHealth
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,9 +22,48 @@ class SelfHealStateMachineTest {
 
     private fun unhealthy(): DaemonSnapshot = snapshot(data, calling.copy(imsRegistered = false))
 
+    private fun confirmedMachine() =
+        SelfHealStateMachine().apply {
+            recordConfigApplyResult(data.subId, true, 0, data.isDefaultData)
+            recordConfigApplyResult(calling.subId, true, 0, calling.isDefaultData)
+        }
+
+    @Test
+    fun startupAppliesFullRoleBundlesOnceEvenWhenRequiredKeysArePresent() {
+        val machine = SelfHealStateMachine()
+        val snap = snapshot(data, calling)
+        val actions = machine.evaluate(snap, 0).actions
+        assertEquals(
+            snap.subs.map {
+                HealAction.ApplyCarrierConfig(
+                    it.subId,
+                    CarrierConfigSpec.requiredBooleansForRole(it.isDefaultData),
+                )
+            },
+            actions,
+        )
+        snap.subs.forEach { machine.recordConfigApplyResult(it.subId, true, 0, it.isDefaultData) }
+        repeat(3) { assertTrue(machine.evaluate(snap, it + 1L).actions.isEmpty()) }
+    }
+
+    @Test
+    fun restartWithSwappedRolesAppliesFullBundlesEvenWhenRequiredKeysArePresent() {
+        val swapped =
+            snapshot(data.copy(isDefaultData = false), calling.copy(isDefaultData = true)).copy(defaultDataSubId = 2)
+        val restarted = SelfHealStateMachine()
+        assertEquals(
+            swapped.subs.map {
+                HealAction.ApplyCarrierConfig(it.subId, CarrierConfigSpec.requiredBooleansForRole(it.isDefaultData))
+            },
+            restarted.evaluate(swapped, 0).actions,
+        )
+        swapped.subs.forEach { restarted.recordConfigApplyResult(it.subId, true, 0, it.isDefaultData) }
+        assertTrue(restarted.evaluate(swapped, 1).actions.isEmpty())
+    }
+
     @Test
     fun singleSimAndMissingRolesIdle() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         for (snap in listOf(
             snapshot(),
             snapshot(data),
@@ -41,7 +79,7 @@ class SelfHealStateMachineTest {
 
     @Test
     fun healthyDualSimNoOpAndPendingFixesPreserved() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         assertTrue(machine.evaluate(snapshot(data, calling), 0).actions.isEmpty())
         val result = machine.evaluate(snapshot(data, calling.copy(crossSimEnabled = false)), 0)
         assertEquals(WatchdogHealth.HEALTHY, result.health)
@@ -50,7 +88,7 @@ class SelfHealStateMachineTest {
 
     @Test
     fun configFailureCooldownCapAndSuccessReset() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         val key = "force_home_network_bool"
         val drifted = snapshot(data.copy(missingCarrierConfigKeys = listOf(key)), calling)
         repeat(3) { index ->
@@ -79,7 +117,7 @@ class SelfHealStateMachineTest {
                 autoDataSwitchEnabled = false,
                 crossSimEnabled = false,
             )
-        val actions = SelfHealStateMachine().evaluate(snapshot(data, drifted), 0).actions
+        val actions = confirmedMachine().evaluate(snapshot(data, drifted), 0).actions
         assertEquals(
             listOf(
                 HealAction.ApplyCarrierConfig(2, CarrierConfigSpec.requiredBooleansForRole(false)),
@@ -87,27 +125,34 @@ class SelfHealStateMachineTest {
             ),
             actions,
         )
-        assertTrue(SelfHealStateMachine().evaluate(snapshot(data, calling), 0).actions.isEmpty())
+        assertTrue(confirmedMachine().evaluate(snapshot(data, calling), 0).actions.isEmpty())
     }
 
     @Test
-    fun googleVpnExclusionRequestedAndConfirmedBeforeKick() {
+    fun googleVpnExclusionWaitsForObservedUidUnblockBeforeKick() {
         val google = VpnNetworkInfo(123, CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE, true)
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         val blocked = unhealthy().copy(vpns = listOf(google), vpnByGoogleExcludesIwlan = false)
         val result = machine.evaluate(blocked, 0)
         assertEquals(WatchdogHealth.BLOCKED_BY_VPN, result.health)
         assertEquals(listOf(HealAction.ExcludeIwlanFromGoogleVpn), result.actions)
         val excluded = machine.evaluate(blocked.copy(vpnByGoogleExcludesIwlan = true), 1)
-        assertEquals(listOf(HealAction.KickCrossSim(listOf(2), "vpn_unblocked")), excluded.actions)
-        val unknown = SelfHealStateMachine().evaluate(blocked.copy(vpnByGoogleExcludesIwlan = null), 0)
+        assertEquals(WatchdogHealth.BLOCKED_BY_VPN, excluded.health)
+        assertTrue(excluded.actions.isEmpty())
+        val unblocked =
+            machine.evaluate(
+                blocked.copy(vpns = listOf(google.copy(coversUid1000 = false)), vpnByGoogleExcludesIwlan = true),
+                2,
+            )
+        assertEquals(listOf(HealAction.KickCrossSim(listOf(2), "vpn_unblocked")), unblocked.actions)
+        val unknown = confirmedMachine().evaluate(blocked.copy(vpnByGoogleExcludesIwlan = null), 0)
         assertEquals(WatchdogHealth.BLOCKED_BY_VPN, unknown.health)
         assertTrue(unknown.actions.isEmpty())
     }
 
     @Test
     fun thirdPartyVpnSuppressesKickAndUnblockedImmediatelyKicks() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         val vpn = VpnNetworkInfo(999, "com.example.tun", true)
         repeat(5) {
             val blocked = machine.evaluate(unhealthy().copy(vpns = listOf(vpn)), it.toLong())
@@ -121,7 +166,7 @@ class SelfHealStateMachineTest {
 
     @Test
     fun twoTickDebounceAndExponentialBackoffAndRecovery() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         assertEquals(WatchdogHealth.DEGRADED, machine.evaluate(unhealthy(), 0).health)
         val second = machine.evaluate(unhealthy(), 1)
         assertEquals(2, second.consecutiveDegradedTicks)
@@ -143,8 +188,9 @@ class SelfHealStateMachineTest {
     }
 
     @Test
-    fun multipleUnhealthyCallingSimsAndVpnUnblockRespectsCooldown() {
-        val machine = SelfHealStateMachine()
+    fun multipleCallingSimsKickImmediatelyOnVpnUnblockDuringCooldown() {
+        val machine = confirmedMachine()
+        machine.recordConfigApplyResult(3, true, 0, false)
         val snap = snapshot(data, calling.copy(imsRegistered = null), calling.copy(subId = 3, imsRegistered = false))
         machine.evaluate(snap, 0)
         val kick =
@@ -156,8 +202,31 @@ class SelfHealStateMachineTest {
         assertEquals(listOf(2, 3), kick.subIds)
         machine.recordKickExecuted(1)
         machine.evaluate(snap.copy(vpns = listOf(VpnNetworkInfo(2, "third-party", true))), 2)
-        assertFalse(machine.evaluate(snap, 3).actions.any { it is HealAction.KickCrossSim })
-        assertTrue(machine.evaluate(snap, 30_001).actions.single() is HealAction.KickCrossSim)
+        val unblocked = machine.evaluate(snap, 3)
+        assertTrue(3 < unblocked.nextKickAllowedAtMs)
+        assertEquals(listOf(HealAction.KickCrossSim(listOf(2, 3), "vpn_unblocked")), unblocked.actions)
+        assertEquals(WatchdogHealth.RECOVERING, unblocked.health)
+        assertEquals(0, unblocked.consecutiveDegradedTicks)
+        machine.recordKickExecuted(3)
+        assertTrue(machine.evaluate(snap, 60_002).actions.isEmpty())
+        assertEquals(
+            listOf(HealAction.KickCrossSim(listOf(2, 3), "ims_unregistered")),
+            machine.evaluate(snap, 60_003).actions,
+        )
+    }
+
+    @Test
+    fun vpnUnblockKicksAllCallingSimsDespiteStaleHealthyIms() {
+        for (tech in listOf(1, 2, 0)) {
+            val machine = confirmedMachine()
+            machine.recordConfigApplyResult(3, true, 0, false)
+            val snap = snapshot(data, calling.copy(imsTechCode = tech), calling.copy(subId = 3, imsTechCode = tech))
+            machine.evaluate(snap.copy(vpns = listOf(VpnNetworkInfo(2, "third-party", true))), 0)
+            val unblocked = machine.evaluate(snap, 1)
+            assertEquals(listOf(HealAction.KickCrossSim(listOf(2, 3), "vpn_unblocked")), unblocked.actions)
+            assertEquals(WatchdogHealth.RECOVERING, unblocked.health)
+            assertEquals(0, unblocked.consecutiveDegradedTicks)
+        }
     }
 
     @Test
@@ -167,13 +236,13 @@ class SelfHealStateMachineTest {
                 VpnNetworkInfo(1, CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE, true),
                 VpnNetworkInfo(2, "third-party", true),
             )
-        val result = SelfHealStateMachine().evaluate(unhealthy().copy(vpns = vpns, vpnByGoogleExcludesIwlan = true), 0)
+        val result = confirmedMachine().evaluate(unhealthy().copy(vpns = vpns, vpnByGoogleExcludesIwlan = true), 0)
         assertEquals(WatchdogHealth.BLOCKED_BY_VPN, result.health)
         assertTrue(result.actions.isEmpty())
     }
 
     @Test fun cappedConfigRetriesResumeAfterBoundedCooldown() {
-        val machine = SelfHealStateMachine()
+        val machine = confirmedMachine()
         val drifted = snapshot(data, calling.copy(missingCarrierConfigKeys = listOf("carrier_wfc_ims_available_bool")))
         repeat(3) { index ->
             val time = index * machine.configRetryCooldownMs
@@ -215,17 +284,20 @@ class SelfHealStateMachineTest {
     }
 
     @Test fun failedRoleReplacementRemainsPendingEvenWithoutMissingKeys() {
-        val machine = SelfHealStateMachine()
-        machine.recordConfigApplyResult(1, true, 0, true)
+        val machine = confirmedMachine()
         val swapped =
             snapshot(
                 data.copy(isDefaultData = false),
                 calling.copy(isDefaultData = true),
             ).copy(defaultDataSubId = 2)
         assertEquals(
-            listOf(HealAction.ApplyCarrierConfig(1, CarrierConfigSpec.requiredBooleansForRole(false))),
+            listOf(
+                HealAction.ApplyCarrierConfig(1, CarrierConfigSpec.requiredBooleansForRole(false)),
+                HealAction.ApplyCarrierConfig(2, CarrierConfigSpec.requiredBooleansForRole(true)),
+            ),
             machine.evaluate(swapped, 1).actions,
         )
+        machine.recordConfigApplyResult(2, true, 1, true)
         machine.recordConfigApplyResult(1, false, 1, false)
         assertTrue(machine.evaluate(swapped, machine.configRetryCooldownMs).actions.isEmpty())
         assertTrue(
