@@ -2,14 +2,18 @@ package dev.chralpha.pixelxsim.ui
 
 import android.app.Application
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import dev.chralpha.pixelxsim.adb.DiscoveryEvent
 import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -33,7 +37,7 @@ class MainViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         model =
-            MainViewModel(Application()) {
+            MainViewModel(Application(), ioDispatcher = dispatcher) {
                 flow {
                     val events = Channel<DiscoveryEvent>(Channel.UNLIMITED)
                     sessions += events
@@ -53,6 +57,25 @@ class MainViewModelTest {
         store.clear()
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun disconnectedForegroundDoesNotLaunchRefreshOrFlashBusy() =
+        dashboardTest {
+            runCurrent()
+            val scopeJob = model.viewModelScope.coroutineContext.job
+            val initialJobs = scopeJob.children.toSet()
+            val busyStates = mutableListOf<Boolean>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.state.collect { busyStates += it.busy }
+            }
+
+            model.setForeground(true)
+            val foregroundJobs = scopeJob.children.toSet()
+            runCurrent()
+
+            assertEquals(listOf(false), busyStates)
+            assertEquals(initialJobs, foregroundJobs)
+        }
 
     @Test
     fun coldLaunchWaitsForPermissionBeforeDiscovering() =
