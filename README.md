@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-dark.png">
-  <img alt="Pixel XSIM on a Pixel phone: Overview, Activity, and calling SIM screens" src="docs/images/readme-hero-light.png">
+  <img alt="Pixel XSIM on a Pixel phone: Overview, Activity, and Settings screens" src="docs/images/readme-hero-light.png">
 </picture>
 
 Pixel XSIM is a Route A, device-local Android tool that helps keep backup calling available across SIMs. It uses no root access and no Shizuku. The project targets Android 16, Android 17, and Android 18 Beta, with Wireless Debugging and local network permissions handled by Android's supported interfaces.

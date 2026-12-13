@@ -62,7 +62,7 @@ import dev.chralpha.pixelxsim.ui.LocalClock
 import dev.chralpha.pixelxsim.ui.shell.ActivityRoute
 import dev.chralpha.pixelxsim.ui.shell.AppShell
 import dev.chralpha.pixelxsim.ui.shell.OverviewRoute
-import dev.chralpha.pixelxsim.ui.shell.SimDetailRoute
+import dev.chralpha.pixelxsim.ui.shell.SettingsRoute
 import dev.chralpha.pixelxsim.ui.theme.XsimTheme
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,7 +75,8 @@ import kotlin.math.roundToInt
 /**
  * Renders the README hero and the GitHub social preview into `docs/images/`, so the published images follow the
  * UI. Every phone composes the real [AppShell] from the shared fixtures at Pixel 9 window size inside a drawn
- * Pixel frame. Rendering is deterministic: an unchanged UI rewrites identical files.
+ * Pixel frame. Phones show tab pages, so the gesture handle always sits on the navigation bar rather than over
+ * scrolled content. Rendering is deterministic: an unchanged UI rewrites identical files.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -150,7 +151,7 @@ class ReadmeImagesTest {
             ) {
                 Phone(Fixtures.healthy, OverviewRoute, 220.dp)
                 Phone(Fixtures.healthy, ActivityRoute, 220.dp)
-                Phone(Fixtures.healthy, SimDetailRoute(2), 220.dp)
+                Phone(Fixtures.healthy, SettingsRoute, 220.dp)
             }
         }
     }
