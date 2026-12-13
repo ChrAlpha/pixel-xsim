@@ -69,8 +69,12 @@ fun DashboardScreen(
                 )
                 if (connected == null) {
                     Text(stringResource(R.string.activation_guide))
-                    Button(onClick = onGrantPermissions, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.grant_permissions))
+                    if (state.allPermissionsGranted) {
+                        Text(stringResource(R.string.permissions_granted))
+                    } else {
+                        Button(onClick = onGrantPermissions, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.grant_permissions))
+                        }
                     }
                     state.endpoint?.let { endpoint ->
                         Button(onClick = { onStartWireless(endpoint) }, modifier = Modifier.fillMaxWidth()) {

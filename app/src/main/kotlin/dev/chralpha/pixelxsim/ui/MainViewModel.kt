@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.chralpha.pixelxsim.adb.AdbMdnsDiscovery
+import dev.chralpha.pixelxsim.adb.DiscoveryEvent
 import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
 import dev.chralpha.pixelxsim.adb.WirelessAdbActivator
 import dev.chralpha.pixelxsim.adb.WirelessCommandBuilder
@@ -14,6 +15,7 @@ import dev.chralpha.pixelxsim.daemon.IXsimDaemon
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionHolder
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +30,11 @@ data class DashboardState(
     val events: List<String> = emptyList(),
     val error: String? = null,
     val busy: Boolean = false,
-)
+    val localNetworkGranted: Boolean = false,
+    val notificationGranted: Boolean = false,
+) {
+    val allPermissionsGranted: Boolean get() = localNetworkGranted && notificationGranted
+}
 
 class MainViewModel(
     application: Application,
@@ -38,6 +44,7 @@ class MainViewModel(
     private val mutableState = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = mutableState.asStateFlow()
     private var foreground = false
+    private var connectDiscoveryJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -48,6 +55,7 @@ class MainViewModel(
                     } else {
                         mutableState.value.copy(connection = connection)
                     }
+                syncConnectDiscovery()
                 if (connection is DaemonConnectionState.Connected) refresh()
             }
         }
@@ -57,11 +65,11 @@ class MainViewModel(
                 delay(4_000)
             }
         }
-        discoverConnectEndpoint()
     }
 
     fun setForeground(value: Boolean) {
         foreground = value
+        syncConnectDiscovery()
         if (value) refresh()
     }
 
@@ -166,18 +174,44 @@ class MainViewModel(
         }
     }
 
-    private fun discoverConnectEndpoint() {
-        viewModelScope.launch {
-            while (true) {
-                if (mutableState.value.connection is DaemonConnectionState.Disconnected) {
-                    val endpoint = discovery.discover(AdbMdnsDiscovery.CONNECT_SERVICE, 7_000)
-                    mutableState.value = mutableState.value.copy(endpoint = endpoint)
-                } else {
-                    mutableState.value = mutableState.value.copy(endpoint = null)
-                    delay(2_000)
+    fun updatePermissions(
+        localNetworkGranted: Boolean,
+        notificationGranted: Boolean,
+    ) {
+        mutableState.value =
+            mutableState.value.copy(
+                localNetworkGranted = localNetworkGranted,
+                notificationGranted = notificationGranted,
+            )
+        syncConnectDiscovery()
+    }
+
+    private fun syncConnectDiscovery() {
+        val state = mutableState.value
+        if (!foreground || !state.localNetworkGranted || state.connection !is DaemonConnectionState.Disconnected) {
+            connectDiscoveryJob?.cancel()
+            connectDiscoveryJob = null
+            if (!state.localNetworkGranted || state.connection !is DaemonConnectionState.Disconnected) {
+                mutableState.value = state.copy(endpoint = null)
+            }
+            return
+        }
+        if (connectDiscoveryJob?.isActive == true) return
+        connectDiscoveryJob =
+            viewModelScope.launch {
+                discovery.observe(AdbMdnsDiscovery.CONNECT_SERVICE).collect { event ->
+                    when (event) {
+                        is DiscoveryEvent.Endpoint ->
+                            mutableState.value =
+                                mutableState.value.copy(endpoint = event.endpoint)
+                        DiscoveryEvent.PermissionDenied -> {
+                            mutableState.value = mutableState.value.copy(endpoint = null, localNetworkGranted = false)
+                            connectDiscoveryJob?.cancel()
+                        }
+                        is DiscoveryEvent.Failed -> mutableState.value = mutableState.value.copy(endpoint = null)
+                    }
                 }
             }
-        }
     }
 
     private fun daemonAction(action: (IXsimDaemon) -> String) {
@@ -204,6 +238,7 @@ class MainViewModel(
     }
 
     override fun onCleared() {
+        connectDiscoveryJob?.cancel()
         discovery.close()
         super.onCleared()
     }

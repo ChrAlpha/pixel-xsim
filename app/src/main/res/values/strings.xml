@@ -11,7 +11,7 @@
   <string name="manual_pair">Manual Pair</string>
   <string name="start_usb">Start via USB ADB</string>
   <string name="reconnect_daemon">Reconnect Running Daemon</string>
-  <string name="wireless_pairing_hint">Open Settings → Developer options → Wireless debugging → Pair device with pairing code. Keep this app open while pairing.</string>
+  <string name="wireless_pairing_hint">Open Settings → Developer options → Wireless debugging → Pair device with pairing code. Use the pairing notification to enter the code.</string>
   <string name="backup_calling_healthy">Backup Calling looks healthy</string>
   <string name="backup_calling_needs_attention">Backup Calling needs attention</string>
   <string name="calling_data_sim">Calling SIM: %1$s · Data SIM: %2$s · IMS: %3$s</string>
@@ -67,4 +67,7 @@
   <string name="pairing_failed">Pairing failed: %1$s</string>
   <string name="pairing_endpoint_not_found">Wireless Debugging pairing endpoint was not found.</string>
   <string name="pairing_channel">Wireless Debugging pairing</string>
+  <string name="permissions_granted">Network and notification permissions granted</string>
+  <string name="pairing_permission_required">Grant local network permission in Pixel XSIM to discover Wireless Debugging.</string>
+  <string name="pairing_alert_channel">Wireless Debugging pairing prompts and results</string>
 </resources>

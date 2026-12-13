@@ -11,7 +11,7 @@
   <string name="manual_pair">手动配对</string>
   <string name="start_usb">通过 USB ADB 启动</string>
   <string name="reconnect_daemon">重新连接运行中的 Daemon</string>
-  <string name="wireless_pairing_hint">打开“设置 → 开发者选项 → 无线调试 → 使用配对码配对设备”。配对期间请保持应用打开。</string>
+  <string name="wireless_pairing_hint">打开“设置 → 开发者选项 → 无线调试 → 使用配对码配对设备”。请通过配对通知输入配对码。</string>
   <string name="backup_calling_healthy">备用通话状态正常</string>
   <string name="backup_calling_needs_attention">备用通话需要处理</string>
   <string name="calling_data_sim">通话 SIM：%1$s · 数据 SIM：%2$s · IMS：%3$s</string>
@@ -67,4 +67,7 @@
   <string name="pairing_failed">配对失败：%1$s</string>
   <string name="pairing_endpoint_not_found">未找到无线调试配对端点。</string>
   <string name="pairing_channel">无线调试配对</string>
+  <string name="permissions_granted">网络和通知权限已授予</string>
+  <string name="pairing_permission_required">请在 Pixel XSIM 中授予本地网络权限，以发现无线调试。</string>
+  <string name="pairing_alert_channel">无线调试配对提示与结果</string>
 </resources>
