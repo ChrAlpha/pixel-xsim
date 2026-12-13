@@ -11,9 +11,12 @@ fun interface ConfigBroker {
         subId: Int,
         overrides: Map<String, Boolean>,
     ): Result<Unit>
+
+    fun clearCarrierConfig(subId: Int): Result<Unit> =
+        Result.failure(UnsupportedOperationException("CarrierConfig reset is unavailable"))
 }
 
-typealias DirectCarrierConfigFallback = (Int, Map<String, Boolean>) -> Unit
+typealias DirectCarrierConfigFallback = (Int, Map<String, Boolean>?) -> Unit
 
 class InstrumentationConfigBroker(
     private val packageName: String,
@@ -25,6 +28,13 @@ class InstrumentationConfigBroker(
     override fun applyCarrierConfig(
         subId: Int,
         overrides: Map<String, Boolean>,
+    ): Result<Unit> = launch(subId, overrides)
+
+    override fun clearCarrierConfig(subId: Int): Result<Unit> = launch(subId, null)
+
+    private fun launch(
+        subId: Int,
+        overrides: Map<String, Boolean>?,
     ): Result<Unit> =
         synchronized(lock) {
             val outcome =
@@ -61,9 +71,9 @@ class InstrumentationConfigBroker(
                     val args =
                         Bundle().apply {
                             putInt(XsimContracts.BROKER_ARG_SUB_ID, subId)
-                            putBoolean(XsimContracts.BROKER_ARG_CLEAR, false)
+                            putBoolean(XsimContracts.BROKER_ARG_CLEAR, overrides == null)
                             putBoolean(XsimContracts.BROKER_ARG_PERSISTENT, false)
-                            overrides.forEach { (key, value) ->
+                            overrides?.forEach { (key, value) ->
                                 putBoolean(key, value)
                             }
                         }
