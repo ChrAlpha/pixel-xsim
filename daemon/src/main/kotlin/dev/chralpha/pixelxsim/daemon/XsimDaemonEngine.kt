@@ -6,6 +6,7 @@ import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealAction
 import dev.chralpha.pixelxsim.core.model.HealEvent
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
+import dev.chralpha.pixelxsim.core.model.Setting
 import dev.chralpha.pixelxsim.core.model.SimStatus
 import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
 import dev.chralpha.pixelxsim.core.model.WatchdogHealth
@@ -20,6 +21,8 @@ class XsimDaemonEngine(
     private val sleepFn: (Long) -> Unit = { Thread.sleep(it) },
     private val nowMsFn: () -> Long = System::currentTimeMillis,
     private val expectedAppUid: Int,
+    store: ControlStore,
+    private val packageUid: () -> Int = { expectedAppUid },
     private val userId: Int = 0,
     private val versionCode: Int = 1,
     private val startTimeMs: Long = nowMsFn(),
@@ -30,7 +33,8 @@ class XsimDaemonEngine(
     private val events = ArrayDeque<HealEvent>()
     private val running = AtomicBoolean(false)
 
-    @Volatile private var watchdogEnabled = true
+    private val config = Configuration(backend, userId, store)
+    private val watchdogEnabled get() = config.state.automatic
 
     @Volatile private var health = WatchdogHealth.IDLE
     private var watchdog: Thread? = null
@@ -42,15 +46,84 @@ class XsimDaemonEngine(
         if (!uidAuthorizer(uid)) throw SecurityException("Unauthorized daemon caller")
     }
 
-    fun isWatchdogEnabled(uid: Int) = watchdogEnabled.also { auth(uid) }
+    fun isWatchdogEnabled(uid: Int) = synchronized(lock) { watchdogEnabled.also { auth(uid) } }
 
     fun setWatchdogEnabled(
         uid: Int,
         enabled: Boolean,
     ) {
         auth(uid)
-        watchdogEnabled = enabled
+        synchronized(lock) {
+            if (enabled) config.requirePair()
+            config.save(config.state.copy(automatic = enabled))
+            if (!enabled) health = WatchdogHealth.IDLE
+        }
     }
+
+    fun confirmPair(
+        uid: Int,
+        data: Int,
+        calling: Int,
+    ) {
+        auth(uid)
+        synchronized(lock) {
+            config.confirm(data, calling)
+        }
+    }
+
+    fun restoreChanges(uid: Int): String =
+        synchronized(lock) {
+            setWatchdogEnabled(uid, false)
+            val results = mutableListOf<HealEvent>()
+            for (entry in config.state.changes) {
+                results += outcome("restore_${entry.setting}", entry.subId) { config.restore(entry) }
+            }
+            if (results.isEmpty()) {
+                results += event("restore", detail = "No recorded switch or VPN changes. Earlier values are unknown.")
+            }
+            for ((id, data) in config.state.roles) {
+                results +=
+                    event(
+                        "carrier_config",
+                        id,
+                        "Separate reset required for ${if (data) "data" else "calling"} overrides",
+                        false,
+                    )
+            }
+            StatusJsonCodec.encodeEvents(results)
+        }
+
+    fun resetCarrierConfig(
+        uid: Int,
+        subId: Int,
+    ): String =
+        synchronized(lock) {
+            setWatchdogEnabled(uid, false)
+            val result =
+                outcome("reset_carrier", subId) {
+                    check(backend.getActiveSubs().any { it.subId == subId }) { "SIM inactive" }
+                    broker.clearCarrierConfig(subId).getOrThrow()
+                    sleepFn(1500)
+                    val keys =
+                        CarrierConfigSpec.DATA_SIM_REQUIRED_BOOLEANS.keys +
+                            CarrierConfigSpec.CALLING_SIM_REQUIRED_BOOLEANS.keys
+                    val live = backend.readCarrierConfigBooleans(subId, keys)
+                    check(live.values.any { it != null }) { "Readback unavailable" }
+                    config.save(config.state.copy(roles = config.state.roles - subId))
+                    "Reset requested. Effective values: $live"
+                }
+            StatusJsonCodec.encodeEvents(listOf(result))
+        }
+
+    private fun outcome(
+        op: String,
+        id: Int?,
+        action: () -> String,
+    ): HealEvent =
+        runCatching(action).fold(
+            onSuccess = { event(op, id, it) },
+            onFailure = { event(op, id, ok = false, error = it.message ?: it.javaClass.simpleName) },
+        )
 
     fun getRecentEventsJson(uid: Int): String {
         auth(uid)
@@ -64,18 +137,18 @@ class XsimDaemonEngine(
         ok: Boolean = true,
         error: String? = null,
     ) = synchronized(events) {
-        events.addLast(HealEvent(nowMsFn(), op, subId, detail, ok, error))
-        while (events.size >
-            80
-        ) {
-            events.removeFirst()
-        }
+        val result = HealEvent(nowMsFn(), op, subId, detail, ok, error)
+        events.addLast(result)
+        while (events.size > 80) events.removeFirst()
+        result
     }
 
     private fun snapshot(): DaemonSnapshot {
         val defaultId = backend.getDefaultDataSubId()
+        val active = backend.getActiveSubs()
+        val pair = config.validate(defaultId, active)
         val subs =
-            backend.getActiveSubs().map { meta ->
+            active.map { meta ->
                 val data = meta.subId == defaultId
                 val required = CarrierConfigSpec.requiredBooleansForRole(data)
                 val values = backend.readCarrierConfigBooleans(meta.subId, required.keys)
@@ -120,7 +193,9 @@ class XsimDaemonEngine(
             consecutiveDegradedTicks = consecutiveDegradedTicks,
             nextKickAllowedAtMs = nextKickAllowedAtMs,
             totalRecoveries = totalRecoveries,
-            watchdogHealth = health,
+            watchdogHealth = if (pair == null) WatchdogHealth.IDLE else health,
+            confirmedCallingSubId = pair?.calling,
+            managedCarrierRoles = config.state.roles,
         )
     }
 
@@ -141,8 +216,7 @@ class XsimDaemonEngine(
     fun runKickIwlan(uid: Int): String {
         auth(uid)
         synchronized(lock) {
-            val defaultDataSubId = backend.getDefaultDataSubId()
-            val ids = backend.getActiveSubs().map { it.subId }.filter { it != defaultDataSubId }
+            val ids = listOf(config.requirePair().calling)
             runCatching { kick(ids) }.onFailure {
                 event("kick_cross_sim", detail = ids.joinToString(), ok = false, error = it.message)
             }
@@ -156,20 +230,11 @@ class XsimDaemonEngine(
     ): String {
         auth(uid)
         synchronized(lock) {
-            val result = backend.getGoogleVpnExclusionList(userId)
-            if (result.isFailure) {
-                event("vpn_exclusion", ok = false, error = result.exceptionOrNull()?.message)
-                return getRecentEventsJson(uid)
+            config.requirePair()
+            outcome("vpn_exclusion", null) {
+                config.change(Setting.IWLAN_EXCLUSION, null, excluded)
+                "excluded=$excluded"
             }
-            val current = result.getOrThrow().toMutableSet()
-            if (excluded) {
-                current +=
-                    CarrierConfigSpec.IWLAN_PACKAGE
-            } else {
-                current -= CarrierConfigSpec.IWLAN_PACKAGE
-            }
-            val ok = backend.setGoogleVpnExclusionList(userId, current.toList())
-            event("vpn_exclusion", detail = "excluded=$excluded", ok = ok)
             return getRecentEventsJson(uid)
         }
     }
@@ -182,9 +247,10 @@ class XsimDaemonEngine(
     ): String {
         auth(uid)
         synchronized(lock) {
+            require(config.requirePair().calling == subId) { "Not the confirmed calling SIM" }
             runCatching {
-                backend.setAutoDataSwitchEnabled(subId, autoDataSwitch)
-                backend.setCrossSimCallingEnabled(subId, crossSim)
+                config.change(Setting.AUTO_DATA, subId, autoDataSwitch)
+                config.change(Setting.CROSS_SIM, subId, crossSim)
             }.onSuccess {
                 event(
                     "set_switches",
@@ -196,14 +262,20 @@ class XsimDaemonEngine(
     }
 
     private fun tick() {
-        val snap = snapshot()
+        val pair = config.requirePair()
+        val current = snapshot()
+        check(current.confirmedCallingSubId == pair.calling) { "SIMs changed" }
+        val snap = current.copy(subs = current.subs.filter { it.isDefaultData || it.subId == pair.calling })
         val evaluation = stateMachine.evaluate(snap, nowMsFn())
         health = evaluation.health
         consecutiveDegradedTicks = evaluation.consecutiveDegradedTicks
         nextKickAllowedAtMs = evaluation.nextKickAllowedAtMs
         evaluation.actions.forEach { action ->
+            check(config.requirePair() == pair)
             when (action) {
                 is HealAction.ApplyCarrierConfig -> {
+                    val role = action.subId == pair.data
+                    config.save(config.state.copy(roles = config.state.roles + (action.subId to role)))
                     val success = broker.applyCarrierConfig(action.subId, action.overrides).isSuccess
                     sleepFn(1500)
                     val live = backend.readCarrierConfigBooleans(action.subId, action.overrides.keys)
@@ -228,26 +300,19 @@ class XsimDaemonEngine(
                 }
                 is HealAction.EnableSwitches ->
                     runCatching {
-                        if (action.enableAutoDataSwitch) backend.setAutoDataSwitchEnabled(action.subId, true)
-                        if (action.enableCrossSim) backend.setCrossSimCallingEnabled(action.subId, true)
+                        if (action.enableAutoDataSwitch) config.change(Setting.AUTO_DATA, action.subId, true)
+                        if (action.enableCrossSim) config.change(Setting.CROSS_SIM, action.subId, true)
                     }.onSuccess {
                         totalRecoveries++
                         event("enable_switches", action.subId)
                     }.onFailure { event("enable_switches", action.subId, ok = false, error = it.message) }
                 HealAction.ExcludeIwlanFromGoogleVpn -> {
-                    val result = backend.getGoogleVpnExclusionList(userId)
-                    val ok =
-                        result.fold(
-                            onSuccess = { current ->
-                                backend.setGoogleVpnExclusionList(
-                                    userId,
-                                    (current + CarrierConfigSpec.IWLAN_PACKAGE).distinct(),
-                                )
-                            },
-                            onFailure = { false },
-                        )
-                    if (ok) totalRecoveries++
-                    event("vpn_exclusion", ok = ok, error = result.exceptionOrNull()?.message)
+                    val result =
+                        outcome("vpn_exclusion", null) {
+                            config.change(Setting.IWLAN_EXCLUSION, null, true)
+                            "excluded=true"
+                        }
+                    if (result.ok) totalRecoveries++
                 }
                 is HealAction.KickCrossSim ->
                     runCatching { kick(action.subIds) }.onFailure {
@@ -261,13 +326,13 @@ class XsimDaemonEngine(
         if (ids.isEmpty()) return
         var primaryError: Throwable? = null
         try {
-            ids.forEach { backend.setCrossSimCallingEnabled(it, false) }
+            ids.forEach { config.change(Setting.CROSS_SIM, it, false, pulse = true) }
             sleepFn(2000)
         } catch (error: Throwable) {
             primaryError = error
             throw error
         } finally {
-            val restored = ids.map { runCatching { backend.setCrossSimCallingEnabled(it, true) } }
+            val restored = ids.map { runCatching { config.change(Setting.CROSS_SIM, it, true, pulse = true) } }
             val restoreFailure = restored.firstNotNullOfOrNull { it.exceptionOrNull() }
             if (restoreFailure != null) {
                 if (primaryError != null) primaryError.addSuppressed(restoreFailure) else throw restoreFailure
@@ -279,13 +344,34 @@ class XsimDaemonEngine(
         event("kick_cross_sim", detail = ids.joinToString())
     }
 
+    // A package update may briefly make the app unavailable. Require two absent observations.
+    private var missing = false
+
+    internal fun poll() =
+        synchronized(lock) {
+            val uid = packageUid()
+            if (uid == expectedAppUid) {
+                missing = false
+                if (watchdogEnabled && config.validate() != null) tick()
+            } else if (missing || uid >= 0) {
+                if (uid < 0) {
+                    for (entry in config.state.changes) runCatching { config.restore(entry, removed = true) }
+                }
+                running.set(false)
+                onShutdown()
+            } else {
+                missing = true
+            }
+        }
+
     fun startWatchdog() {
         if (!running.compareAndSet(false, true)) return
         watchdog =
             Thread({
                 sleepFn(1000)
                 while (running.get()) {
-                    if (watchdogEnabled) runCatching { synchronized(lock) { tick() } }
+                    runCatching { poll() }.onFailure { event("watchdog", ok = false, error = it.message) }
+                    if (!running.get()) break
                     sleepFn(
                         if (health in
                             listOf(WatchdogHealth.DEGRADED, WatchdogHealth.RECOVERING)
@@ -305,8 +391,10 @@ class XsimDaemonEngine(
 
     fun shutdown(uid: Int) {
         auth(uid)
-        running.set(false)
-        watchdog?.interrupt()
-        onShutdown()
+        synchronized(lock) {
+            running.set(false)
+            watchdog?.interrupt()
+            onShutdown()
+        }
     }
 }

@@ -6,7 +6,7 @@ Pixel XSIM is a Route A, device-local Android tool that helps keep backup callin
 
 The app discovers Android Debug Bridge Wireless Debugging services through mDNS, pairs over TLS using the platform-compatible ADB SPAKE2 flow, and stores its device-local ADB key in app-private storage. The key is excluded from Android backup. With the user's Wireless Debugging authorization, the app starts a UID 2000 `app_process` daemon.
 
-The daemon monitors SIM, IMS, VPN, and `iwlan` state. When required, it asks a separate instrumentation broker to apply CarrierConfig overrides through `UiAutomation`, aligns hidden telephony switches, and can exclude `com.google.android.iwlan` from VPN by Google. A watchdog monitors service health and attempts recovery when the observed state degrades.
+The daemon monitors SIM, IMS, VPN, and `iwlan` state. When required, it asks a separate instrumentation broker to apply CarrierConfig overrides through `UiAutomation`, aligns hidden telephony switches, and can exclude `com.google.android.iwlan` from VPN by Google. The optional watchdog monitors service health and attempts recovery when the observed state degrades. Automatic repair starts off. The app remembers the confirmed SIM pair and watchdog choice across USB and wireless daemon launches.
 
 ## Usage
 
@@ -14,7 +14,10 @@ The daemon monitors SIM, IMS, VPN, and `iwlan` state. When required, it asks a s
 2. Enable Developer options and Wireless debugging. Choose **Pair via Wireless Debugging**, open **Pair device with pairing code**, and submit the displayed six-digit code from the pairing notification. The app then locates the ADB connection service and starts the daemon.
 3. If notification replies or mDNS are unavailable, use **Manual Pair** with the pairing endpoint and code shown in Android Settings. Once paired, select the discovered connection endpoint to start the daemon.
 4. For USB activation, connect the phone to a trusted computer, enable USB debugging, and run the copyable `adb shell` command shown in the app. Return to Pixel XSIM and choose **Reconnect Running Daemon**.
-5. Review the diagnosis and use **Fix Everything Now** or **Kick iwlan** when needed. If a third-party TUN VPN covers system UID 1000, add `com.google.android.iwlan` to that VPN's bypass or exclusion list.
+5. Check the system default data SIM. To change it, open network settings from the dashboard. Confirm the other active SIM to receive backup calls. If the default data SIM or active subscriptions change, confirm again. Reset conflicting carrier overrides before reversing roles.
+6. Review the diagnosis and use **Fix Everything Now** or **Kick iwlan** when needed. If a third-party TUN VPN covers system UID 1000, add `com.google.android.iwlan` to that VPN's bypass or exclusion list.
+7. Enable the watchdog for ongoing repair. Stopping the daemon does not undo changes. To undo recorded switch and Google VPN changes, use the recovery card. Review skipped items before continuing to Android’s uninstall confirmation. Direct system uninstall can only restore tracked changes if the daemon survives long enough to detect removal.
+8. Carrier reset is separate. It disables automatic repair and clears **all transient overrides for the selected SIM**, including those from other tools. Persistent overrides remain. Effective values can still come from the carrier. Record any other tool’s settings before resetting so you can reapply them.
 
 Wireless Debugging authorization is controlled by Android and may need to be renewed after pairing records are cleared. The daemon runs only while the device permits its app-process runtime and network access.
 
