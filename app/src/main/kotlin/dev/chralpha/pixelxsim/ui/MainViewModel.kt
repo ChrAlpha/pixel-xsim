@@ -1,8 +1,10 @@
 package dev.chralpha.pixelxsim.ui
 
 import android.app.Application
+import android.os.DeadObjectException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.chralpha.pixelxsim.R
 import dev.chralpha.pixelxsim.adb.AdbMdnsDiscovery
 import dev.chralpha.pixelxsim.adb.DiscoveryEvent
 import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
@@ -10,6 +12,7 @@ import dev.chralpha.pixelxsim.adb.WirelessAdbActivator
 import dev.chralpha.pixelxsim.adb.WirelessCommandBuilder
 import dev.chralpha.pixelxsim.adb.WirelessPairingService
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
+import dev.chralpha.pixelxsim.core.model.HealEvent
 import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
 import dev.chralpha.pixelxsim.daemon.IXsimDaemon
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionHolder
@@ -22,10 +25,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class RecoveryResult(
+    val resetSubId: Int?,
+    val events: List<HealEvent>,
+)
 
 data class DashboardState(
+    val recovery: RecoveryResult? = null,
+    val uninstallReady: Boolean = false,
     val connection: DaemonConnectionState = DaemonConnectionState.Disconnected,
     val snapshot: DaemonSnapshot? = null,
     val endpoint: ResolvedEndpoint? = null,
@@ -41,6 +53,7 @@ data class DashboardState(
 class MainViewModel internal constructor(
     application: Application,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val connections: StateFlow<DaemonConnectionState> = DaemonConnectionHolder.state,
     private val observeConnect: (() -> Flow<DiscoveryEvent>)?,
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, observeConnect = null)
@@ -55,12 +68,17 @@ class MainViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            DaemonConnectionHolder.state.collect { connection ->
+            connections.collect { connection ->
                 mutableState.value =
                     if (connection is DaemonConnectionState.Disconnected) {
                         mutableState.value.copy(connection = connection, snapshot = null, events = emptyList())
                     } else {
-                        mutableState.value.copy(connection = connection)
+                        mutableState.value.copy(
+                            connection = connection,
+                            snapshot = null,
+                            recovery = null,
+                            uninstallReady = false,
+                        )
                     }
                 syncConnectDiscovery()
                 if (connection is DaemonConnectionState.Connected) refresh()
@@ -68,7 +86,7 @@ class MainViewModel internal constructor(
         }
         viewModelScope.launch {
             while (true) {
-                if (foreground && mutableState.value.connection is DaemonConnectionState.Connected) refresh()
+                if (foreground && mutableState.value.connection is DaemonConnectionState.Connected) refreshStatus()
                 delay(4_000)
             }
         }
@@ -80,21 +98,74 @@ class MainViewModel internal constructor(
         if (value) refresh()
     }
 
-    fun refresh() {
-        if (connectedDaemon() == null) return
+    fun refresh() = refreshStatus(clearError = true)
+
+    private fun refreshStatus(clearError: Boolean = false) {
+        if (connectedDaemon() == null || (state.value.busy && state.value.snapshot != null)) return
         viewModelScope.launch {
-            runAction {
+            runAction(clearError = clearError) {
                 val daemon = connectedDaemon() ?: return@runAction
                 val snapshot = StatusJsonCodec.decodeSnapshot(daemon.getStatusJson())
                 val events =
                     StatusJsonCodec.decodeEvents(daemon.getRecentEventsJson()).takeLast(60).map {
                         "${it.timestampMs} ${it.op}${it.subId?.let { id -> " sub=$id" } ?: ""}: ${it.detail}"
                     }
-                if (connectedDaemon() === daemon) {
-                    mutableState.value = mutableState.value.copy(snapshot = snapshot, events = events)
+                withContext(Dispatchers.Main.immediate) {
+                    if (connectedDaemon() === daemon) {
+                        mutableState.value = mutableState.value.copy(snapshot = snapshot, events = events)
+                    }
                 }
             }
         }
+    }
+
+    fun confirmPair(
+        dataSubId: Int,
+        callingSubId: Int,
+    ) = daemonAction { it.confirmPair(dataSubId, callingSubId) }
+
+    fun restoreChanges() = recover(null)
+
+    fun resetCarrierConfig(subId: Int) = recover(subId)
+
+    private fun recover(resetSubId: Int?) =
+        daemonAction { daemon ->
+            val json = if (resetSubId == null) daemon.restoreChanges() else daemon.resetCarrierConfig(resetSubId)
+            val result = RecoveryResult(resetSubId, StatusJsonCodec.decodeEvents(json))
+            withContext(Dispatchers.Main.immediate) {
+                if (connectedDaemon() === daemon) {
+                    mutableState.value = mutableState.value.copy(recovery = result)
+                }
+            }
+        }
+
+    fun dismissRecovery() {
+        mutableState.value = mutableState.value.copy(recovery = null)
+    }
+
+    fun prepareUninstall() {
+        val daemon = connectedDaemon() ?: return
+        viewModelScope.launch {
+            runAction {
+                try {
+                    daemon.shutdown()
+                } catch (_: DeadObjectException) {
+                    // The daemon can exit before the synchronous Binder reply.
+                }
+                val stopped =
+                    withTimeoutOrNull(5_000) {
+                        connections.first { it is DaemonConnectionState.Disconnected }
+                    }
+                check(stopped != null) { getApplication<Application>().getString(R.string.shutdown_timeout) }
+                withContext(Dispatchers.Main.immediate) {
+                    mutableState.value = mutableState.value.copy(recovery = null, uninstallReady = true)
+                }
+            }
+        }
+    }
+
+    fun uninstallHandled(error: String?) {
+        mutableState.value = mutableState.value.copy(uninstallReady = false, error = error)
     }
 
     fun fixAll() = daemonAction { it.runFixAll() }
@@ -104,13 +175,11 @@ class MainViewModel internal constructor(
     fun toggleWatchdog(enabled: Boolean) =
         daemonAction {
             it.setWatchdogEnabled(enabled)
-            ""
         }
 
     fun toggleGoogleVpnExclusion(excluded: Boolean) =
         daemonAction {
             it.setIwlanVpnExcluded(excluded)
-            ""
         }
 
     fun toggleSubSwitches(
@@ -119,7 +188,6 @@ class MainViewModel internal constructor(
         crossSim: Boolean,
     ) = daemonAction {
         it.setSubSwitches(subId, autoData, crossSim)
-        ""
     }
 
     fun stopDaemon() {
@@ -134,7 +202,6 @@ class MainViewModel internal constructor(
             runAction {
                 require(host.isNotBlank() && port in 1..65535) { "Invalid wireless debugging endpoint" }
                 activator.startDaemon(host, port).getOrThrow()
-                refresh()
             }
         }
     }
@@ -220,20 +287,22 @@ class MainViewModel internal constructor(
             }
     }
 
-    private fun daemonAction(action: (IXsimDaemon) -> String) {
+    private fun daemonAction(action: suspend (IXsimDaemon) -> Unit) {
         viewModelScope.launch {
-            runAction {
-                action(connectedDaemon() ?: error("Daemon is disconnected"))
-                refresh()
-            }
+            val daemon = connectedDaemon() ?: return@launch
+            runAction { action(daemon) }
+            refreshStatus()
         }
     }
 
     private fun connectedDaemon(): IXsimDaemon? =
         (mutableState.value.connection as? DaemonConnectionState.Connected)?.daemon
 
-    private suspend fun runAction(block: suspend () -> Unit) {
-        mutableState.value = mutableState.value.copy(busy = true, error = null)
+    private suspend fun runAction(
+        clearError: Boolean = true,
+        block: suspend () -> Unit,
+    ) {
+        mutableState.value = mutableState.value.copy(busy = true, error = if (clearError) null else state.value.error)
         try {
             withContext(ioDispatcher) { block() }
         } catch (failure: Exception) {
