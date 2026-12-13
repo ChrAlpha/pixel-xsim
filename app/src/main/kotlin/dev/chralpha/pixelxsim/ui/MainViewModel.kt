@@ -14,6 +14,7 @@ import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
 import dev.chralpha.pixelxsim.daemon.IXsimDaemon
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionHolder
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -39,9 +40,10 @@ data class DashboardState(
 
 class MainViewModel internal constructor(
     application: Application,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val observeConnect: (() -> Flow<DiscoveryEvent>)?,
 ) : AndroidViewModel(application) {
-    constructor(application: Application) : this(application, null)
+    constructor(application: Application) : this(application, observeConnect = null)
 
     private val discoveryDelegate = lazy { AdbMdnsDiscovery(application) }
     private val discovery by discoveryDelegate
@@ -79,6 +81,7 @@ class MainViewModel internal constructor(
     }
 
     fun refresh() {
+        if (connectedDaemon() == null) return
         viewModelScope.launch {
             runAction {
                 val daemon = connectedDaemon() ?: return@runAction
@@ -232,7 +235,7 @@ class MainViewModel internal constructor(
     private suspend fun runAction(block: suspend () -> Unit) {
         mutableState.value = mutableState.value.copy(busy = true, error = null)
         try {
-            withContext(Dispatchers.IO) { block() }
+            withContext(ioDispatcher) { block() }
         } catch (failure: Exception) {
             mutableState.value = mutableState.value.copy(error = failure.message ?: failure.javaClass.simpleName)
         } finally {
