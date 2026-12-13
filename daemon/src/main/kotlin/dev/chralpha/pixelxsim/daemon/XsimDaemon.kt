@@ -29,6 +29,9 @@ object XsimDaemon {
                     }.getOrNull()
                 }, { pid, signal -> android.system.Os.kill(pid, signal) })
         val backend = AndroidTelephonyBackend()
+        val publisher = BinderPublisher(pkg, user)
+        val owner = HiddenApiReflector.getPackageUidCompat(pkg, user)
+        check(owner >= 0) { "App is not installed" }
         val engine =
             XsimDaemonEngine(
                 backend,
@@ -38,10 +41,9 @@ object XsimDaemon {
                     backend::overrideCarrierConfigDirect,
                 ),
                 SelfHealStateMachine(),
-                expectedAppUid =
-                    runCatching {
-                        HiddenApiReflector.getPackageUidCompat(pkg, user)
-                    }.getOrDefault(0),
+                expectedAppUid = owner,
+                store = publisher,
+                packageUid = { HiddenApiReflector.getPackageUidCompat(pkg, user) },
                 userId = user,
                 versionCode = version,
                 startTimeMs = startTimeMs,
@@ -79,10 +81,18 @@ object XsimDaemon {
 
                 override fun getRecentEventsJson() = engine.getRecentEventsJson(Binder.getCallingUid())
 
+                override fun confirmPair(
+                    dataSubId: Int,
+                    callingSubId: Int,
+                ) = engine.confirmPair(Binder.getCallingUid(), dataSubId, callingSubId)
+
+                override fun restoreChanges() = engine.restoreChanges(Binder.getCallingUid())
+
+                override fun resetCarrierConfig(subId: Int) = engine.resetCarrierConfig(Binder.getCallingUid(), subId)
+
                 override fun shutdown() = engine.shutdown(Binder.getCallingUid())
             }
         val token = Binder()
-        val publisher = BinderPublisher(pkg, user)
         val publish = {
             runCatching {
                 val am = HiddenApiReflector.getService("activity", "android.app.IActivityManager")

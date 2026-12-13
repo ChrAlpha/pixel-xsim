@@ -29,9 +29,8 @@ class XsimConfigBrokerInstrumentation : Instrumentation() {
     private fun applyOverride() {
         val subId = brokerArguments.getInt(XsimContracts.BROKER_ARG_SUB_ID, -1)
         require(subId >= 0) { "Missing subscription ID" }
-        val clear = brokerArguments.getBoolean(XsimContracts.BROKER_ARG_CLEAR, false)
         val persistent = brokerArguments.getBoolean(XsimContracts.BROKER_ARG_PERSISTENT, false)
-        val config = if (clear) PersistableBundle() else BrokerBundleCodec.toPersistableBundle(brokerArguments)
+        val config = BrokerBundleCodec.toPersistableBundle(brokerArguments)
         val automation = obtainUiAutomation() ?: error("Unable to obtain UiAutomation")
         try {
             automation.adoptShellPermissionIdentity()

@@ -70,4 +70,27 @@
   <string name="permissions_granted">Network and notification permissions granted</string>
   <string name="pairing_permission_required">Grant local network permission in Pixel XSIM to discover Wireless Debugging.</string>
   <string name="pairing_alert_channel">Wireless Debugging pairing prompts and results</string>
+  <string name="watchdog_scope">Automatic repair starts off. Your choice persists across daemon restarts. It can change carrier settings, calling switches and the Google VPN exclusion for iwlan.</string>
+  <string name="unassigned">Unassigned</string>
+  <string name="legacy_daemon">This daemon predates SIM confirmation and may still change settings. Stop it and start the new daemon.</string>
+  <string name="pair_required">Choose the SIM that needs backup calling. To swap roles, change the default data SIM in Settings. After a SIM change, confirm the pair and turn automatic repair back on if needed.</string>
+  <string name="default_data">Default data SIM · %1$s</string>
+  <string name="confirm_calling">Confirm %1$s for backup calling</string>
+  <string name="network_settings">Open network settings</string>
+  <string name="role_conflict">Before pairing with %1$s, review the previous SIM roles in Recovery. Switching roles requires a separate CarrierConfig reset on each affected SIM.</string>
+  <string name="recovery">Recovery and uninstall</string>
+  <string name="restore_scope">Restore turns off automatic repair and reverts recorded changes to SIM switches and the iwlan exclusion in Google VPN. Unknown or externally changed values are skipped. Review results before optional uninstall.</string>
+  <string name="restore">Restore and review results</string>
+  <string name="carrier_scope">CarrierConfig overrides remain after restore. Review previous roles before resetting a SIM.</string>
+  <string name="carrier_role">Subscription %1$d · %2$s</string>
+  <string name="reset_sim">Reset CarrierConfig for %1$s</string>
+  <string name="reset_warning">This turns off automatic repair and clears ALL temporary CarrierConfig overrides for this SIM, including those from other apps. Persistent overrides remain. This action cannot be undone.</string>
+  <string name="confirm_reset">Clear all temporary overrides</string>
+  <string name="restore_results">Restore results</string>
+  <string name="reset_results">CarrierConfig reset results</string>
+  <string name="uninstall_scope">Skipped changes and carrier overrides may remain. Choose Done to review individual SIMs. Continuing stops the daemon and opens Android uninstall confirmation. Uninstalling deletes recovery records.</string>
+  <string name="uninstall">Stop and open uninstaller</string>
+  <string name="uninstall_failed">Could not open the Android uninstaller. Use Settings → Apps → Pixel XSIM.</string>
+  <string name="done">Done</string>
+  <string name="shutdown_timeout">Could not confirm daemon shutdown. The uninstaller stayed closed.</string>
 </resources>

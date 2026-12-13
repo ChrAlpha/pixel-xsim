@@ -5,9 +5,15 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import dev.chralpha.pixelxsim.adb.DiscoveryEvent
 import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
+import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
+import dev.chralpha.pixelxsim.core.model.HealEvent
+import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
+import dev.chralpha.pixelxsim.daemon.IXsimDaemon
+import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -22,11 +28,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
+    private val connections = MutableStateFlow<DaemonConnectionState>(DaemonConnectionState.Disconnected)
     private val dispatcher = StandardTestDispatcher()
     private val store = ViewModelStore()
     private val sessions = mutableListOf<Channel<DiscoveryEvent>>()
@@ -37,7 +45,7 @@ class MainViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         model =
-            MainViewModel(Application(), ioDispatcher = dispatcher) {
+            MainViewModel(Application(), ioDispatcher = dispatcher, connections = connections) {
                 flow {
                     val events = Channel<DiscoveryEvent>(Channel.UNLIMITED)
                     sessions += events
@@ -145,6 +153,99 @@ class MainViewModelTest {
             assertEquals(2, sessions.size)
             assertEquals(reopened, model.state.value.endpoint)
         }
+
+    @Test
+    fun restoreShowsOperationResultsAndUninstallWaitsForDaemonExit() =
+        dashboardTest {
+            val daemon = RecoveryDaemon()
+            connections.value = DaemonConnectionState.Connected(daemon, 1, 2000, 1, 0)
+            runCurrent()
+            model.confirmPair(1, 2)
+            runCurrent()
+            assertEquals(
+                2,
+                model.state.value.snapshot
+                    ?.confirmedCallingSubId,
+            )
+            model.restoreChanges()
+            runCurrent()
+            assertEquals(RecoveryResult(null, listOf(daemon.skipped)), model.state.value.recovery)
+            assertNull(daemon.reset)
+            assertFalse(daemon.stopping)
+            model.prepareUninstall()
+            runCurrent()
+            assertTrue(daemon.stopping)
+            assertFalse(model.state.value.uninstallReady)
+            connections.value = DaemonConnectionState.Disconnected
+            runCurrent()
+            assertTrue(model.state.value.uninstallReady)
+            assertNull(model.state.value.recovery)
+            model.uninstallHandled(null)
+            assertFalse(model.state.value.uninstallReady)
+        }
+
+    @Test
+    fun resetOnlyTargetsTheSelectedSim() =
+        dashboardTest {
+            val daemon = RecoveryDaemon()
+            connections.value = DaemonConnectionState.Connected(daemon, 1, 2000, 1, 0)
+            runCurrent()
+            model.resetCarrierConfig(2)
+            runCurrent()
+            assertEquals(2, daemon.reset)
+            assertEquals(
+                2,
+                model.state.value.recovery
+                    ?.resetSubId,
+            )
+            model.dismissRecovery()
+            assertNull(model.state.value.recovery)
+            assertFalse(daemon.stopping)
+        }
+
+    @Test
+    fun sameVersionLegacyDaemonOnlyOffersStop() =
+        dashboardTest {
+            val daemon = RecoveryDaemon()
+            daemon.snapshot = daemon.snapshot.copy(supportsRecovery = false, watchdogEnabled = true)
+            connections.value = DaemonConnectionState.Connected(daemon, 1, 2000, 1, 0)
+            runCurrent()
+            assertTrue(model.state.value.legacyDaemon)
+            assertNull(model.state.value.snapshot)
+            model.stopDaemon()
+            runCurrent()
+            assertTrue(daemon.stopping)
+        }
+
+    private class RecoveryDaemon : IXsimDaemon.Default() {
+        var snapshot = DaemonSnapshot(0, 1, 1, 2000, 0, false, 1, supportsRecovery = true)
+        val skipped = HealEvent(0, "restore", 1, "Unknown baseline", false)
+        var stopping = false
+        var reset: Int? = null
+
+        override fun getStatusJson() = StatusJsonCodec.encodeSnapshot(snapshot)
+
+        override fun getRecentEventsJson() = "[]"
+
+        override fun confirmPair(
+            dataSubId: Int,
+            callingSubId: Int,
+        ) {
+            check(dataSubId == snapshot.defaultDataSubId)
+            snapshot = snapshot.copy(confirmedCallingSubId = callingSubId)
+        }
+
+        override fun restoreChanges() = StatusJsonCodec.encodeEvents(listOf(skipped))
+
+        override fun resetCarrierConfig(subId: Int): String {
+            reset = subId
+            return "[]"
+        }
+
+        override fun shutdown() {
+            stopping = true
+        }
+    }
 
     private fun dashboardTest(block: suspend TestScope.() -> Unit) =
         runTest(dispatcher) {

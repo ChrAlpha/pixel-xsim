@@ -33,4 +33,9 @@ interface IXsimDaemon {
 
     /** Cleanly stops the UID 2000 daemon process. */
     void shutdown();
+
+    void confirmPair(int dataSubId, int callingSubId);
+    /** Returns JSON HealEvent list for this operation only. */
+    String restoreChanges();
+    String resetCarrierConfig(int subId);
 }

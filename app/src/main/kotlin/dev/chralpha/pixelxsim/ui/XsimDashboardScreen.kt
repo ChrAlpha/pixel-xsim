@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import dev.chralpha.pixelxsim.BuildConfig
 import dev.chralpha.pixelxsim.R
 import dev.chralpha.pixelxsim.adb.ResolvedEndpoint
+import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.SimStatus
 import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
 
@@ -43,6 +44,12 @@ fun DashboardScreen(
     onStartWireless: (ResolvedEndpoint) -> Unit,
     onReconnect: () -> Unit,
     usbCommand: String,
+    onConfirmPair: (Int, Int) -> Unit,
+    onNetworkSettings: () -> Unit,
+    onRestore: () -> Unit,
+    onReset: (Int) -> Unit,
+    onUninstall: () -> Unit,
+    onDismissRecovery: () -> Unit,
     onFixAll: () -> Unit,
     onKick: () -> Unit,
     onWatchdog: (Boolean) -> Unit,
@@ -50,13 +57,15 @@ fun DashboardScreen(
     onSwitches: (Int, Boolean, Boolean) -> Unit,
     onStop: () -> Unit,
 ) {
+    val connected = state.connection as? DaemonConnectionState.Connected
+    val available = connected?.versionCode == BuildConfig.VERSION_CODE && !state.busy
+    val canRepair = available && state.snapshot?.confirmedCallingSubId != null
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ElevatedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val connected = state.connection as? DaemonConnectionState.Connected
                 Text(
                     if (connected ==
                         null
@@ -97,7 +106,22 @@ fun DashboardScreen(
                         )
                     }
                 } else {
-                    val diagnosis = state.snapshot?.let(DiagnosticsSummary::evaluate)
+                    state.snapshot?.let { snapshot ->
+                        SimPairControls(snapshot, available, onConfirmPair, onNetworkSettings)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(stringResource(R.string.watchdog), Modifier.weight(1f))
+                            Switch(
+                                checked = snapshot.watchdogEnabled,
+                                enabled = canRepair || (available && snapshot.watchdogEnabled),
+                                onCheckedChange = onWatchdog,
+                            )
+                        }
+                        Text(stringResource(R.string.watchdog_scope), style = MaterialTheme.typography.bodySmall)
+                    }
+                    val diagnosis =
+                        state.snapshot?.takeIf { it.confirmedCallingSubId != null }?.let(
+                            DiagnosticsSummary::evaluate,
+                        )
                     diagnosis?.let { banner ->
                         Text(
                             if (banner.healthy) {
@@ -125,7 +149,10 @@ fun DashboardScreen(
                         )
                         banner.problems.forEach { Text("• ${problemText(it)}") }
                     }
-                    if (connected.versionCode != BuildConfig.VERSION_CODE) {
+                    if (state.legacyDaemon) {
+                        Text(stringResource(R.string.legacy_daemon), color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onStop) { Text(stringResource(R.string.stop_daemon)) }
+                    } else if (connected.versionCode != BuildConfig.VERSION_CODE) {
                         Text(
                             stringResource(R.string.version_mismatch, connected.versionCode, BuildConfig.VERSION_CODE),
                             color = MaterialTheme.colorScheme.error,
@@ -133,10 +160,12 @@ fun DashboardScreen(
                         Button(onClick = onStop) { Text(stringResource(R.string.stop_daemon)) }
                     }
                     Button(
+                        enabled = canRepair,
                         onClick = onFixAll,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.fix_all)) }
                     OutlinedButton(
+                        enabled = canRepair,
                         onClick = onKick,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.kick_iwlan)) }
@@ -153,7 +182,9 @@ fun DashboardScreen(
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.sim_cards), style = MaterialTheme.typography.titleLarge)
-                    snapshot.subs.forEach { SimCard(it, onSwitches) }
+                    snapshot.subs.forEach {
+                        SimCard(it, it.subId == snapshot.confirmedCallingSubId, canRepair, onSwitches)
+                    }
                 }
             }
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -170,19 +201,16 @@ fun DashboardScreen(
                     if (exclusion != null) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(stringResource(R.string.google_vpn_exclusion), Modifier.weight(1f))
-                            Switch(checked = exclusion, onCheckedChange = onGoogleVpn)
+                            Switch(checked = exclusion, enabled = canRepair, onCheckedChange = onGoogleVpn)
                         }
                     }
                     Text(stringResource(R.string.third_party_vpn_tip))
                 }
             }
+            RecoveryCard(snapshot, available, onRestore, onReset)
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.daemon_event_log), style = MaterialTheme.typography.titleLarge)
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(stringResource(R.string.watchdog), Modifier.weight(1f))
-                        Switch(checked = snapshot.watchdogEnabled, onCheckedChange = onWatchdog)
-                    }
                     Text(stringResource(R.string.daemon_health, snapshot.watchdogHealth, snapshot.totalRecoveries))
                     state.events.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -201,34 +229,43 @@ fun DashboardScreen(
             )
         }
     }
+    state.recovery?.let {
+        RecoveryDialog(
+            it,
+            state.error,
+            available && state.snapshot?.watchdogEnabled == false,
+            onUninstall,
+            onDismissRecovery,
+        )
+    }
 }
 
 @Composable
 private fun SimCard(
     sim: SimStatus,
+    confirmed: Boolean,
+    canRepair: Boolean,
     onSwitches: (Int, Boolean, Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            "${sim.displayName} · ${if (sim.isDefaultData) {
-                stringResource(
-                    R.string.data_role,
-                )
-            } else {
-                stringResource(R.string.calling_role)
-            }}",
-            style = MaterialTheme.typography.titleMedium,
-        )
+        val role =
+            when {
+                sim.isDefaultData -> stringResource(R.string.data_role)
+                confirmed -> stringResource(R.string.calling_role)
+                else -> stringResource(R.string.unassigned)
+            }
+        Text("${sim.displayName} · $role", style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.sim_slot_sub, sim.slotIndex, sim.subId))
         Text(stringResource(R.string.force_home_status, sim.forceHomeNetwork?.toString() ?: "—"))
         if (sim.missingCarrierConfigKeys.isNotEmpty()) {
             Text(stringResource(R.string.missing_carrier_keys, sim.missingCarrierConfigKeys.joinToString()))
         }
         Text(stringResource(R.string.ims_technology, sim.imsTechCode))
-        if (!sim.isDefaultData) {
+        if (confirmed) {
+            val enabled = canRepair && sim.autoDataSwitchEnabled != null && sim.crossSimEnabled != null
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(stringResource(R.string.auto_data_switch), Modifier.weight(1f))
-                Switch(checked = sim.autoDataSwitchEnabled == true, onCheckedChange = {
+                Switch(enabled = enabled, checked = sim.autoDataSwitchEnabled == true, onCheckedChange = {
                     onSwitches(
                         sim.subId,
                         it,
@@ -238,7 +275,7 @@ private fun SimCard(
             }
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(stringResource(R.string.cross_sim), Modifier.weight(1f))
-                Switch(checked = sim.crossSimEnabled == true, onCheckedChange = {
+                Switch(enabled = enabled, checked = sim.crossSimEnabled == true, onCheckedChange = {
                     onSwitches(
                         sim.subId,
                         sim.autoDataSwitchEnabled == true,
@@ -360,3 +397,114 @@ private fun problemText(problem: ProblemReason): String =
         ProblemReason.ImsNotRegistered -> stringResource(R.string.problem_ims_unregistered)
         ProblemReason.SingleSimOnly -> stringResource(R.string.problem_single_sim)
     }
+
+private val SimStatus.label: String get() = "$displayName (#$subId)"
+
+@Composable
+private fun SimPairControls(
+    snapshot: DaemonSnapshot,
+    available: Boolean,
+    onConfirmPair: (Int, Int) -> Unit,
+    onNetworkSettings: () -> Unit,
+) {
+    val data = snapshot.subs.singleOrNull { it.subId == snapshot.defaultDataSubId }
+    if (snapshot.confirmedCallingSubId == null) {
+        Text(stringResource(R.string.pair_required))
+    }
+    Text(stringResource(R.string.default_data, data?.label ?: "—"))
+    if (data != null) {
+        val candidates = snapshot.subs.filter { it.subId != data.subId && it.subId != snapshot.confirmedCallingSubId }
+        candidates.forEach { calling ->
+            if (snapshot.managedCarrierRoles[data.subId] == false ||
+                snapshot.managedCarrierRoles[calling.subId] == true
+            ) {
+                Text(stringResource(R.string.role_conflict, calling.label))
+            } else {
+                OutlinedButton(
+                    enabled = available,
+                    onClick = { onConfirmPair(data.subId, calling.subId) },
+                ) { Text(stringResource(R.string.confirm_calling, calling.label)) }
+            }
+        }
+    }
+    TextButton(onClick = onNetworkSettings) { Text(stringResource(R.string.network_settings)) }
+}
+
+@Composable
+private fun RecoveryCard(
+    snapshot: DaemonSnapshot,
+    available: Boolean,
+    onRestore: () -> Unit,
+    onReset: (Int) -> Unit,
+) {
+    var reset by remember { mutableStateOf<SimStatus?>(null) }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.recovery), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.restore_scope))
+            OutlinedButton(enabled = available, onClick = onRestore) { Text(stringResource(R.string.restore)) }
+            HorizontalDivider()
+            Text(stringResource(R.string.carrier_scope))
+            snapshot.managedCarrierRoles.forEach { (id, isData) ->
+                val role = stringResource(if (isData) R.string.data_role else R.string.calling_role)
+                Text(stringResource(R.string.carrier_role, id, role))
+            }
+            snapshot.subs.forEach { sim ->
+                TextButton(enabled = available, onClick = { reset = sim }) {
+                    Text(stringResource(R.string.reset_sim, sim.label))
+                }
+            }
+        }
+    }
+    reset?.let { sim ->
+        AlertDialog(
+            onDismissRequest = { reset = null },
+            title = { Text(stringResource(R.string.reset_sim, sim.label)) },
+            text = { Text(stringResource(R.string.reset_warning), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(
+                    enabled = available && snapshot.subs.any { it.subId == sim.subId },
+                    onClick = {
+                        reset = null
+                        onReset(sim.subId)
+                    },
+                ) { Text(stringResource(R.string.confirm_reset)) }
+            },
+            dismissButton = { TextButton(onClick = { reset = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun RecoveryDialog(
+    result: RecoveryResult,
+    error: String?,
+    canUninstall: Boolean,
+    onUninstall: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val restore = result.resetSubId == null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (restore) R.string.restore_results else R.string.reset_results)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                result.events.forEach { event ->
+                    val target = event.subId?.let { " #$it" }.orEmpty()
+                    Text(
+                        "${event.op}$target · ${event.detail}" + event.error?.let { "\n$it" }.orEmpty(),
+                        color = if (event.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (restore) Text(stringResource(R.string.uninstall_scope))
+            }
+        },
+        confirmButton = {
+            if (restore) {
+                TextButton(enabled = canUninstall, onClick = onUninstall) { Text(stringResource(R.string.uninstall)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+    )
+}

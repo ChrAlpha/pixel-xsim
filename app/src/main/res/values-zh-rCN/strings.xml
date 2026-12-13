@@ -70,4 +70,27 @@
   <string name="permissions_granted">网络和通知权限已授予</string>
   <string name="pairing_permission_required">请在 Pixel XSIM 中授予本地网络权限，以发现无线调试。</string>
   <string name="pairing_alert_channel">无线调试配对提示与结果</string>
+  <string name="watchdog_scope">自动修复默认关闭，选择会在守护进程重启后保留。启用后可更改运营商配置、通话开关和 Google VPN 的 iwlan 排除项。</string>
+  <string name="unassigned">未分配角色</string>
+  <string name="legacy_daemon">当前守护进程不支持 SIM 确认，仍可能修改设置。请停止它并启动新版守护进程。</string>
+  <string name="pair_required">请选择需要备用通话的 SIM。要交换角色，请在系统设置中更改默认数据 SIM。换卡后请重新确认组合，并按需开启自动修复。</string>
+  <string name="default_data">默认数据 SIM · %1$s</string>
+  <string name="confirm_calling">确认将 %1$s 用于备用通话</string>
+  <string name="network_settings">打开网络设置</string>
+  <string name="role_conflict">与 %1$s 配对前，请在恢复区域检查之前的 SIM 角色。切换角色需分别重置受影响 SIM 的 CarrierConfig。</string>
+  <string name="recovery">恢复与卸载</string>
+  <string name="restore_scope">恢复会关闭自动修复，撤销已记录的 SIM 开关与 Google VPN 中 iwlan 排除项的更改。原值未知或被其他应用更改的项目将跳过。查看结果后可选择卸载。</string>
+  <string name="restore">恢复并查看结果</string>
+  <string name="carrier_scope">恢复后仍保留 CarrierConfig 覆盖项。请先检查之前的角色，再决定是否重置某张 SIM。</string>
+  <string name="carrier_role">订阅 %1$d · %2$s</string>
+  <string name="reset_sim">重置 %1$s 的 CarrierConfig</string>
+  <string name="reset_warning">此操作将关闭自动修复，清除这张 SIM 的全部临时 CarrierConfig 覆盖项，包括其他应用的配置。持久覆盖项会保留。此操作无法撤销。</string>
+  <string name="confirm_reset">清除全部临时覆盖项</string>
+  <string name="restore_results">恢复结果</string>
+  <string name="reset_results">CarrierConfig 重置结果</string>
+  <string name="uninstall_scope">跳过的更改和运营商覆盖项可能保留。选择“完成”可返回检查各张 SIM。继续会停止守护进程并打开系统卸载确认。卸载会删除恢复记录。</string>
+  <string name="uninstall">停止并打开卸载确认</string>
+  <string name="uninstall_failed">无法打开系统卸载界面。请前往设置 → 应用 → Pixel XSIM。</string>
+  <string name="done">完成</string>
+  <string name="shutdown_timeout">无法确认守护进程已停止，未打开卸载界面。</string>
 </resources>

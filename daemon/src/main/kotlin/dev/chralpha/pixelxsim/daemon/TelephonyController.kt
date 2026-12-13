@@ -54,7 +54,7 @@ interface TelephonyBackend {
 
     fun overrideCarrierConfigDirect(
         subId: Int,
-        overrides: Map<String, Boolean>,
+        overrides: Map<String, Boolean>?,
     )
 }
 
@@ -270,10 +270,14 @@ class AndroidTelephonyBackend(
 
     override fun overrideCarrierConfigDirect(
         subId: Int,
-        overrides: Map<String, Boolean>,
+        overrides: Map<String, Boolean>?,
     ) {
-        val bundle = PersistableBundle()
-        overrides.forEach { (key, value) -> bundle.putBoolean(key, value) }
+        val bundle =
+            overrides?.let { values ->
+                PersistableBundle().apply {
+                    values.forEach { (key, value) -> putBoolean(key, value) }
+                }
+            }
         HiddenApiReflector.invokeCompat(
             service("carrier_config", "com.android.internal.telephony.ICarrierConfigLoader"),
             "overrideConfig",

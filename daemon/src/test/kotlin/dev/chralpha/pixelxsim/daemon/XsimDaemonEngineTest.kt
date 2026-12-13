@@ -9,7 +9,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class XsimDaemonEngineTest {
-    private class Fake : TelephonyBackend {
+    private class Fake :
+        TelephonyBackend,
+        ControlStore,
+        ConfigBroker {
+        var saved: String? = null
+        var storeFailed = false
+        var uid = 20000
+        var stopped = false
+        val auto = mutableMapOf<Int, Boolean>()
+
+        override fun load() = saved
+
+        override fun save(value: String) {
+            check(!storeFailed)
+            saved = value
+        }
+
+        override fun applyCarrierConfig(
+            subId: Int,
+            overrides: Map<String, Boolean>,
+        ) = runCatching { overrideCarrierConfigDirect(subId, overrides) }
+
+        var failClear = false
+
         val switches = mutableMapOf<Int, Boolean>()
         val switchCalls = mutableListOf<Pair<Int, Boolean>>()
         val config = mutableMapOf<Int, Map<String, Boolean>>()
@@ -29,14 +52,16 @@ class XsimDaemonEngineTest {
         override fun readCarrierConfigBooleans(
             subId: Int,
             keys: Set<String>,
-        ) = keys.associateWith { config[subId]?.get(it) }
+        ) = keys.associateWith { config[subId]?.get(it) ?: false }
 
-        override fun isAutoDataSwitchEnabled(subId: Int) = false
+        override fun isAutoDataSwitchEnabled(subId: Int) = auto[subId] ?: false
 
         override fun setAutoDataSwitchEnabled(
             subId: Int,
             enabled: Boolean,
-        ) { }
+        ) {
+            auto[subId] = enabled
+        }
 
         override fun isCrossSimCallingEnabled(subId: Int) = switches[subId] ?: false
 
@@ -81,14 +106,26 @@ class XsimDaemonEngineTest {
 
         override fun overrideCarrierConfigDirect(
             subId: Int,
-            overrides: Map<String, Boolean>,
+            overrides: Map<String, Boolean>?,
         ) {
-            config[subId] = overrides.toMap()
+            if (overrides == null) check(!failClear) { "clear failed" }
+            if (overrides == null) config.remove(subId) else config[subId] = config[subId].orEmpty() + overrides
         }
     }
 
     @Test fun rejectsUnauthorizedUid() {
-        val engine = XsimDaemonEngine(Fake(), ConfigBroker { _, _ -> Result.success(Unit) }, expectedAppUid = 20000)
+        val engine =
+            XsimDaemonEngine(
+                Fake(),
+                ConfigBroker {
+                    _,
+                    _,
+                    ->
+                    Result.success(Unit)
+                },
+                expectedAppUid = 20000,
+                store = Fake(),
+            )
         assertTrue(runCatching { engine.getStatusJson(1234) }.exceptionOrNull() is SecurityException)
     }
 
@@ -99,8 +136,10 @@ class XsimDaemonEngineTest {
                 backend,
                 ConfigBroker { _, _ -> Result.success(Unit) },
                 expectedAppUid = 20000,
+                store = backend,
                 sleepFn = { throw InterruptedException("test") },
             )
+        engine.confirmPair(20000, 1, 2)
         runCatching { engine.runKickIwlan(20000) }
         assertEquals(null, backend.switches[1])
         assertEquals(true, backend.switches[2])
@@ -113,9 +152,11 @@ class XsimDaemonEngineTest {
                 backend,
                 ConfigBroker { _, _ -> Result.success(Unit) },
                 expectedAppUid = 20000,
+                store = backend,
                 stateMachine = SelfHealStateMachine(kickDebounceTicks = 1),
                 sleepFn = {},
             )
+        engine.confirmPair(20000, 1, 2)
         repeat(20) { engine.runKickIwlan(20000) }
         val json = engine.getRecentEventsJson(20000)
         assertTrue(json.startsWith("["))
@@ -124,71 +165,180 @@ class XsimDaemonEngineTest {
 
     private fun engine(
         backend: Fake,
-        now: () -> Long = { 100L },
+        confirm: Boolean = true,
     ) = XsimDaemonEngine(
         backend,
-        ConfigBroker { subId, overrides ->
-            backend.overrideCarrierConfigDirect(subId, overrides)
-            Result.success(Unit)
-        },
+        backend,
         expectedAppUid = 20000,
+        store = backend,
         sleepFn = {},
-        nowMsFn = now,
+        nowMsFn = { 100L },
         versionCode = 42,
         startTimeMs = 50,
-    )
+        packageUid = { backend.uid },
+        onShutdown = { backend.stopped = true },
+    ).also { if (confirm) it.confirmPair(20000, 1, 2) }
 
-    @Test fun replacementPreservesRoleBundleOnPartialDriftAndBidirectionalDdsSwap() {
+    @Test fun manualByDefaultAndOnlyConfirmedPairIsManaged() {
+        val backend = Fake()
+        backend.subs += SubMeta(3, 2, "other")
+        val engine = engine(backend, false)
+        engine.poll()
+        assertTrue(backend.config.isEmpty())
+        assertTrue(runCatching { engine.runFixAll(20000) }.isFailure)
+        assertTrue(runCatching { engine.setWatchdogEnabled(20000, true) }.isFailure)
+        assertTrue(runCatching { engine.confirmPair(20000, 2, 1) }.isFailure)
+        engine.confirmPair(20000, 1, 3)
+        assertTrue(runCatching { engine.setSubSwitches(20000, 2, true, true) }.isFailure)
+        engine.poll()
+        assertTrue(backend.config.isEmpty())
+        engine.setWatchdogEnabled(20000, true)
+        val restarted = engine(backend, false)
+        restarted.poll()
+        assertEquals(setOf(1, 3), backend.config.keys)
+        restarted.runKickIwlan(20000)
+        assertTrue(backend.switchCalls.all { it.first == 3 })
+        backend.subs = backend.subs.take(2)
+        restarted.poll()
+        assertEquals(false, restarted.isWatchdogEnabled(20000))
+        backend.subs += SubMeta(3, 2, "other")
+        assertTrue(runCatching { restarted.runKickIwlan(20000) }.isFailure)
+    }
+
+    @Test fun roleSwapRequiresExplicitResetEvenAcrossRestart() {
         val backend = Fake()
         val engine = engine(backend)
         engine.runFixAll(20000)
         val required = CarrierConfigSpec.requiredBooleansForRole(false)
-        assertEquals(required, backend.config[2])
-        val missing = required.keys.first()
-        backend.config[2] = required - missing
+        backend.config[2] = required - required.keys.first()
         engine.runFixAll(20000)
         assertEquals(required, backend.config[2])
-        for (dds in listOf(2, 1)) {
-            backend.defaultId = dds
-            engine.runFixAll(20000)
-            for (sub in listOf(1, 2)) {
-                assertEquals(CarrierConfigSpec.requiredBooleansForRole(sub == dds), backend.config[sub])
-                assertEquals(sub == dds, backend.config.getValue(sub).containsKey("force_home_network_bool"))
+        backend.defaultId = 2
+        val restarted = engine(backend, false)
+        assertTrue(runCatching { restarted.runFixAll(20000) }.isFailure)
+        assertTrue(runCatching { restarted.confirmPair(20000, 2, 1) }.isFailure)
+        assertEquals(required, backend.config[2])
+        backend.failClear = true
+        assertTrue(!StatusJsonCodec.decodeEvents(restarted.resetCarrierConfig(20000, 1)).single().ok)
+        assertEquals(true, StatusJsonCodec.decodeSnapshot(restarted.getStatusJson(20000)).managedCarrierRoles[1])
+        backend.failClear = false
+        for (id in 1..2) {
+            assertTrue(StatusJsonCodec.decodeEvents(restarted.resetCarrierConfig(20000, id)).single().ok)
+        }
+        restarted.confirmPair(20000, 2, 1)
+        restarted.runFixAll(20000)
+        assertEquals(required, backend.config[1])
+        assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[2])
+    }
+
+    @Test fun undoAfterRestartPreservesOtherEditsAndDisablesAutomaticRepair() {
+        val backend = Fake()
+        val engine = engine(backend)
+        engine.setWatchdogEnabled(20000, true)
+        engine.setIwlanVpnExcluded(20000, true)
+        engine.runFixAll(20000)
+        engine.runKickIwlan(20000)
+        backend.exclusions = Result.success(listOf("other", CarrierConfigSpec.IWLAN_PACKAGE))
+        backend.auto[2] = false
+        val restarted = engine(backend, false)
+        val results = StatusJsonCodec.decodeEvents(restarted.restoreChanges(20000))
+        assertEquals(2, results.count { it.op == "carrier_config" && !it.ok })
+        assertEquals(3, results.count { it.ok })
+        assertEquals(listOf("other"), backend.exclusions.getOrThrow())
+        assertEquals(false, backend.switches[2])
+        val manual = engine(backend, false)
+        manual.poll()
+        assertEquals(false, manual.isWatchdogEnabled(20000))
+        assertEquals(false, backend.switches[2])
+        assertTrue(backend.config.isNotEmpty())
+    }
+
+    @Test fun missingSimCanBeRestoredLaterAndStorageFailurePreventsWrites() {
+        val backend = Fake()
+        val engine = engine(backend)
+        backend.storeFailed = true
+        engine.setSubSwitches(20000, 2, true, true)
+        assertTrue(backend.auto.isEmpty())
+        backend.storeFailed = false
+        engine.setSubSwitches(20000, 2, true, true)
+        val active = backend.subs
+        backend.subs = active.take(1)
+        assertTrue(StatusJsonCodec.decodeEvents(engine.restoreChanges(20000)).all { !it.ok })
+        assertEquals(true, backend.switches[2])
+        backend.subs = active
+        assertTrue(StatusJsonCodec.decodeEvents(engine.restoreChanges(20000)).all { it.ok })
+        assertEquals(false, backend.switches[2])
+    }
+
+    @Test fun unverifiedVpnWriteSurvivesRestoreAndDirectRemoval() {
+        val backend = Fake()
+        val first = engine(backend)
+        backend.failExclusionReadAt = 3
+        first.setIwlanVpnExcluded(20000, true)
+        backend.failExclusionReadAt = Int.MAX_VALUE
+        val restarted = engine(backend, false)
+        val result = StatusJsonCodec.decodeEvents(restarted.restoreChanges(20000)).single()
+        assertEquals("Skipped an unverified change", result.error)
+        backend.uid = -1
+        repeat(2) { restarted.poll() }
+        assertEquals(listOf(CarrierConfigSpec.IWLAN_PACKAGE), backend.exclusions.getOrThrow())
+    }
+
+    @Test fun invalidationSurvivesRoundTripsEvenInManualMode() {
+        for (observation in 0..4) {
+            val backend = Fake()
+            val first = engine(backend)
+            val active = backend.subs
+            if (observation == 0) backend.defaultId = 2 else backend.subs = active.take(1)
+            when (observation) {
+                0, 1 -> first.poll()
+                2 -> assertTrue(runCatching { first.confirmPair(20000, 1, 2) }.isFailure)
+                3 -> first.restoreChanges(20000)
+                4 -> first.resetCarrierConfig(20000, 1)
             }
+            backend.subs = active
+            backend.defaultId = 1
+            val restarted = engine(backend, false)
+            assertTrue(runCatching { restarted.setWatchdogEnabled(20000, true) }.isFailure)
         }
     }
 
-    @Test fun restartReplacesStaleRoleBundlesForDdsSwapsBeforeAndAfterStartup() {
-        for (swapBeforeStartup in listOf(true, false)) {
+    @Test fun newPairStartsWithFreshHealthAndKickHistory() {
+        for (vpn in listOf(false, true)) {
             val backend = Fake()
-            val first = engine(backend)
-            first.runFixAll(20000)
-            assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[1])
-            assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[2])
-            first.shutdown(20000)
-            backend.config[1] = CarrierConfigSpec.requiredBooleansForRole(false) + ("force_home_network_bool" to true)
-            backend.config[2] = backend.config.getValue(2) + ("force_home_network_bool" to true)
-            if (swapBeforeStartup) backend.defaultId = 2
-            val restarted = engine(backend)
-            val before = StatusJsonCodec.decodeSnapshot(restarted.getStatusJson(20000))
-            assertTrue(before.subs.all { it.missingCarrierConfigKeys.isEmpty() })
-            restarted.runFixAll(20000)
-            if (!swapBeforeStartup) {
-                assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[1])
-                assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[2])
-                backend.defaultId = 2
-                restarted.runFixAll(20000)
-            }
-            assertEquals(CarrierConfigSpec.requiredBooleansForRole(false), backend.config[1])
-            assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[2])
-            val events = StatusJsonCodec.decodeEvents(restarted.getRecentEventsJson(20000))
-            assertEquals(if (swapBeforeStartup) 2 else 4, events.count { it.op == "carrier_config" && it.ok })
-            restarted.runFixAll(20000)
-            assertEquals(
-                events.count { it.op == "carrier_config" },
-                StatusJsonCodec.decodeEvents(restarted.getRecentEventsJson(20000)).count { it.op == "carrier_config" },
-            )
+            val engine = engine(backend)
+            if (vpn) backend.connectivity = googleDump
+            engine.runFixAll(20000)
+            backend.subs = backend.subs.take(1) + SubMeta(3, 1, "new")
+            backend.connectivity = ""
+            engine.confirmPair(20000, 1, 3)
+            val snapshot = StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000))
+            assertEquals(0, snapshot.consecutiveDegradedTicks)
+            assertEquals(WatchdogHealth.IDLE, snapshot.watchdogHealth)
+            engine.runFixAll(20000)
+            assertTrue(backend.switchCalls.none { it == 3 to false })
+            engine.runKickIwlan(20000)
+            backend.subs = backend.subs.take(1) + SubMeta(2, 1, "old")
+            engine.confirmPair(20000, 1, 2)
+            assertEquals(0L, StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000)).nextKickAllowedAtMs)
         }
+    }
+
+    @Test fun removalRestoresKnownSettingsButTransientUpdateDoesNot() {
+        val backend = Fake()
+        val engine = engine(backend)
+        engine.runKickIwlan(20000)
+        backend.uid = -1
+        engine.poll()
+        backend.uid = 20000
+        engine.poll()
+        backend.uid = -1
+        engine.poll()
+        assertEquals(true, backend.switches[2])
+        assertTrue(!backend.stopped)
+        engine.poll()
+        assertEquals(false, backend.switches[2])
+        assertTrue(backend.stopped)
     }
 
     private val googleDump = "NetworkAgentInfo{network{105} nc{Transports: VPN Uid: 1000 OwnerUid: 10234}}"
@@ -288,9 +438,11 @@ class XsimDaemonEngineTest {
                 },
                 stateMachine = machine,
                 expectedAppUid = 20000,
+                store = backend,
                 sleepFn = {},
                 nowMsFn = { 101 },
             )
+        engine.confirmPair(20000, 1, 2)
         engine.runFixAll(20000)
         assertEquals(CarrierConfigSpec.requiredBooleansForRole(true), backend.config[1])
     }
@@ -308,8 +460,10 @@ class XsimDaemonEngineTest {
                     Result.success(Unit)
                 },
                 expectedAppUid = 20000,
+                store = backend,
                 sleepFn = {},
             )
+        engine.confirmPair(20000, 1, 2)
         engine.runFixAll(20000)
         val events = StatusJsonCodec.decodeEvents(engine.getRecentEventsJson(20000))
         assertTrue(events.filter { it.op == "carrier_config" }.all { !it.ok })
@@ -323,9 +477,10 @@ class XsimDaemonEngineTest {
                 backend,
                 ConfigBroker { _, _ -> Result.success(Unit) },
                 expectedAppUid = 20000,
+                store = backend,
                 sleepFn = { error("must not sleep") },
             )
-        assertEquals("[]", engine.runKickIwlan(20000))
+        assertTrue(runCatching { engine.runKickIwlan(20000) }.isFailure)
         assertTrue(backend.switchCalls.isEmpty())
         val snapshot = StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000))
         assertEquals(0, snapshot.totalRecoveries)
@@ -342,8 +497,10 @@ class XsimDaemonEngineTest {
                     ConfigBroker { _, _ -> Result.success(Unit) },
                     stateMachine = SelfHealStateMachine(kickDebounceTicks = 1),
                     expectedAppUid = 20000,
+                    store = backend,
                     sleepFn = {},
                 )
+            engine.confirmPair(20000, 1, 2)
             if (manual) engine.runKickIwlan(20000) else engine.runFixAll(20000)
             val event =
                 StatusJsonCodec
@@ -356,7 +513,7 @@ class XsimDaemonEngineTest {
         }
     }
 
-    @Test fun restoreFailureIsSuppressedOnPrimaryKickFailureAndAllRestoresAreAttempted() {
+    @Test fun restoreFailureIsSuppressedOnPrimaryKickFailure() {
         val backend = Fake()
         backend.subs = backend.subs + SubMeta(3, 2, "calling 2")
         val primaryError = IllegalStateException("primary failure")
@@ -369,12 +526,14 @@ class XsimDaemonEngineTest {
                 backend,
                 ConfigBroker { _, _ -> Result.success(Unit) },
                 expectedAppUid = 20000,
+                store = backend,
                 sleepFn = { throw primaryError },
             )
-        val failure = runCatching { HiddenApiReflector.invokeCompat(engine, "kick", listOf(2, 3)) }.exceptionOrNull()
+        engine.confirmPair(20000, 1, 2)
+        val failure = runCatching { HiddenApiReflector.invokeCompat(engine, "kick", listOf(2)) }.exceptionOrNull()
         org.junit.Assert.assertSame(primaryError, failure)
         assertEquals(listOf(restoreFailure), primaryError.suppressed.toList())
-        assertEquals(true, backend.switches[3])
+        assertEquals(null, backend.switches[3])
         engine.runKickIwlan(20000)
         val event = StatusJsonCodec.decodeEvents(engine.getRecentEventsJson(20000)).single()
         assertEquals(false, event.ok)

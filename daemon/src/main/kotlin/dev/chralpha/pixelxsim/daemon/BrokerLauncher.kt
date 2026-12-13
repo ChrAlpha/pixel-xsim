@@ -61,7 +61,6 @@ class InstrumentationConfigBroker(
                     val args =
                         Bundle().apply {
                             putInt(XsimContracts.BROKER_ARG_SUB_ID, subId)
-                            putBoolean(XsimContracts.BROKER_ARG_CLEAR, false)
                             putBoolean(XsimContracts.BROKER_ARG_PERSISTENT, false)
                             overrides.forEach { (key, value) ->
                                 putBoolean(key, value)

@@ -39,16 +39,16 @@ data class DiagnosisBanner(
 object DiagnosticsSummary {
     fun evaluate(snapshot: DaemonSnapshot): DiagnosisBanner {
         val dataSim = snapshot.subs.firstOrNull { it.isDefaultData }
-        val calling = snapshot.subs.filterNot { it.isDefaultData }
+        val calling = snapshot.subs.singleOrNull { it.subId == snapshot.confirmedCallingSubId }
         val problems = mutableListOf<ProblemReason>()
-        if (dataSim == null || calling.isEmpty()) problems += ProblemReason.SingleSimOnly
+        if (dataSim == null || calling == null) problems += ProblemReason.SingleSimOnly
         if (dataSim?.forceHomeNetwork == false || dataSim?.missingCarrierConfigKeys?.contains(
                 "force_home_network_bool",
             ) == true
         ) {
             problems += ProblemReason.MissingDataForceHome
         }
-        calling.forEach { sim ->
+        calling?.let { sim ->
             if (sim.missingCarrierConfigKeys.isNotEmpty()) problems += ProblemReason.MissingCallingCarrierConfig
             if (sim.autoDataSwitchEnabled == false) problems += ProblemReason.AutoDataSwitchOff
             if (sim.crossSimEnabled == false) problems += ProblemReason.CrossSimOff
@@ -75,9 +75,9 @@ object DiagnosticsSummary {
         }
         return DiagnosisBanner(
             healthy = problems.isEmpty(),
-            callingSimName = calling.firstOrNull()?.displayName,
+            callingSimName = calling?.displayName,
             dataSimName = dataSim?.displayName,
-            imsTech = ImsTech.fromCode(calling.firstOrNull()?.imsTechCode ?: -1),
+            imsTech = ImsTech.fromCode(calling?.imsTechCode ?: -1),
             problems = problems.distinct(),
         )
     }
