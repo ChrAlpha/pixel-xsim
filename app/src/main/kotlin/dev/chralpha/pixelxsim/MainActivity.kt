@@ -27,11 +27,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.rememberNavBackStack
+import dev.chralpha.pixelxsim.status.LaunchShortcutEffect
 import dev.chralpha.pixelxsim.ui.AppViewModel
 import dev.chralpha.pixelxsim.ui.PermissionPolicy
 import dev.chralpha.pixelxsim.ui.shell.AppShell
+import dev.chralpha.pixelxsim.ui.shell.BackStackNavigator
 import dev.chralpha.pixelxsim.ui.shell.LocalPlatformActions
+import dev.chralpha.pixelxsim.ui.shell.OverviewRoute
 import dev.chralpha.pixelxsim.ui.shell.PlatformActions
+import dev.chralpha.pixelxsim.ui.shell.Tab
 import dev.chralpha.pixelxsim.ui.theme.XsimTheme
 
 class MainActivity : ComponentActivity() {
@@ -120,7 +125,9 @@ private fun PixelXsimApp(viewModel: AppViewModel = viewModel()) {
             handled(if (result.isFailure) failure else null)
         }
     }
+    val backStack = rememberNavBackStack(OverviewRoute)
+    LaunchShortcutEffect(activity, state, viewModel) { BackStackNavigator(backStack).openTab(Tab.ACTIVITY) }
     CompositionLocalProvider(LocalPlatformActions provides platform) {
-        AppShell(state, viewModel)
+        AppShell(state, viewModel, backStack = backStack)
     }
 }

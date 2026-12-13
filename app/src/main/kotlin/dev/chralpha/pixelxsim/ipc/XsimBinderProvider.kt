@@ -7,8 +7,10 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
 import dev.chralpha.pixelxsim.daemon.ControlStore
 import dev.chralpha.pixelxsim.daemon.XsimContracts
+import dev.chralpha.pixelxsim.status.StatusNotifier
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -28,6 +30,10 @@ class XsimBinderProvider : ContentProvider() {
         if (method == XsimContracts.BINDER_METHOD_CONTROL) {
             if (arg != null) controls.save(arg)
             return Bundle().apply { putString(XsimContracts.EXTRA_CONTROL_STATE, controls.load()) }
+        }
+        if (method == XsimContracts.BINDER_METHOD_ALERT) {
+            StatusNotifier.post(requireContext(), StatusJsonCodec.decodeAlert(requireNotNull(arg) { "Missing alert" }))
+            return Bundle()
         }
         if (method != XsimContracts.BINDER_METHOD_DELIVER) return Bundle()
         val binder =

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="repair"
+    android:icon="@drawable/ic_shortcut_repair"
+    android:shortcutShortLabel="@string/issue_action_repair"
+    android:shortcutLongLabel="@string/surface_shortcut_repair_long">
+    <intent
+      android:action="dev.chralpha.pixelxsim.action.REPAIR"
+      android:targetClass="dev.chralpha.pixelxsim.MainActivity"
+      android:targetPackage="dev.chralpha.pixelxsim" />
+  </shortcut>
+  <shortcut
+    android:shortcutId="activity"
+    android:icon="@drawable/ic_shortcut_activity"
+    android:shortcutShortLabel="@string/nav_activity"
+    android:shortcutLongLabel="@string/surface_shortcut_activity_long">
+    <intent
+      android:action="dev.chralpha.pixelxsim.action.ACTIVITY"
+      android:targetClass="dev.chralpha.pixelxsim.MainActivity"
+      android:targetPackage="dev.chralpha.pixelxsim" />
+  </shortcut>
+</shortcuts>

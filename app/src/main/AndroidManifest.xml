@@ -29,6 +29,11 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- Long-pressing the Quick Settings tile opens the app. -->
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
     </activity>
     <provider
       android:name=".ipc.XsimBinderProvider"
@@ -42,6 +47,17 @@
       <property
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Wireless Debugging ADB pairing discovery and code submission" />
+    </service>
+    <service
+      android:name=".status.StatusTileService"
+      android:exported="true"
+      android:icon="@drawable/ic_phone_in_talk"
+      android:label="@string/surface_tile_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+      <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
     </service>
   </application>
 </manifest>

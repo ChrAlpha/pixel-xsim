@@ -98,7 +98,7 @@ private fun ActionFeedback(
     }
 }
 
-private class BackStackNavigator(
+internal class BackStackNavigator(
     private val backStack: NavBackStack<NavKey>,
 ) : Navigator {
     override fun openTab(tab: Tab) {

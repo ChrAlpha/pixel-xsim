@@ -3,6 +3,8 @@ package dev.chralpha.pixelxsim.daemon
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import dev.chralpha.pixelxsim.core.model.StatusAlert
+import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
 
 class BinderPublisher(
     private val pkg: String,
@@ -36,15 +38,26 @@ class BinderPublisher(
         check(control(value) == value) { "Control state save failed" }
     }
 
+    /** Hands a backup-calling alert to the app, which posts the notification. */
+    fun alert(alert: StatusAlert) {
+        callApp(XsimContracts.BINDER_METHOD_ALERT, StatusJsonCodec.encodeAlert(alert))
+    }
+
     private fun control(value: String?): String? {
+        val reply = callApp(XsimContracts.BINDER_METHOD_CONTROL, value)
+        check(reply != null && reply.containsKey(XsimContracts.EXTRA_CONTROL_STATE)) { "Control state unavailable" }
+        return reply.getString(XsimContracts.EXTRA_CONTROL_STATE)
+    }
+
+    /** Calls the app provider as the daemon itself, also while serving an incoming app Binder call. */
+    private fun callApp(
+        method: String,
+        arg: String?,
+    ): Bundle? {
         val identity = Binder.clearCallingIdentity()
         try {
             val am = HiddenApiReflector.getService("activity", "android.app.IActivityManager")
-            val reply = call(am, Binder(), XsimContracts.BINDER_METHOD_CONTROL, value, Bundle())
-            check(reply != null && reply.containsKey(XsimContracts.EXTRA_CONTROL_STATE)) {
-                "Control state unavailable"
-            }
-            return reply.getString(XsimContracts.EXTRA_CONTROL_STATE)
+            return call(am, Binder(), method, arg, Bundle())
         } finally {
             Binder.restoreCallingIdentity(identity)
         }

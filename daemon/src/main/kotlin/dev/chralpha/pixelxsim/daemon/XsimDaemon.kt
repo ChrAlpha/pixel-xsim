@@ -48,6 +48,7 @@ object XsimDaemon {
                 versionCode = version,
                 startTimeMs = startTimeMs,
                 onShutdown = { mainLooper.quitSafely() },
+                onAlert = publisher::alert,
             )
         val binder =
             object : IXsimDaemon.Stub() {
