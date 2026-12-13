@@ -1,0 +1,83 @@
+<resources>
+  <!-- Section titles -->
+  <string name="settings_section_daemon">守护进程</string>
+  <string name="settings_section_repair">修复</string>
+  <string name="settings_section_vpn">VPN</string>
+  <string name="settings_section_sims">SIM 卡</string>
+  <string name="settings_section_recovery">恢复</string>
+  <string name="settings_section_carrier">运营商配置</string>
+  <string name="settings_section_app">应用</string>
+  <string name="settings_section_diagnostics">诊断</string>
+  <string name="settings_section_about">关于</string>
+
+  <!-- Daemon -->
+  <string name="settings_daemon_status">状态</string>
+  <string name="settings_daemon_connected">已连接</string>
+  <string name="settings_daemon_outdated">守护进程版本过旧</string>
+  <string name="settings_daemon_uptime">已运行</string>
+  <string name="settings_daemon_process">进程</string>
+  <string name="settings_daemon_process_value">PID %1$d · UID %2$d</string>
+  <string name="settings_daemon_version">守护进程版本</string>
+  <string name="settings_stop">停止守护进程</string>
+  <string name="settings_stop_summary">在重新启动前，监测与修复会暂停</string>
+  <string name="settings_stop_title">停止守护进程？</string>
+  <string name="settings_stop_text">停止不会撤销 Pixel XSIM 已做的更改。在重新启动守护进程前，监测与自动修复都会暂停。如需撤销已记录的更改，请先执行恢复。</string>
+  <string name="settings_stop_confirm">停止</string>
+
+  <!-- Repair -->
+  <string name="settings_auto_repair">自动修复</string>
+  <string name="settings_auto_repair_needs_pair">请先选择通话 SIM</string>
+  <string name="settings_auto_repair_scope">默认关闭，你的选择会在守护进程重启后保留。开启后，它可以更改运营商配置、通话开关以及 Google VPN 中的 iwlan 排除项。</string>
+  <string name="settings_repair_now_summary">立即检查并补齐缺失的设置</string>
+  <string name="settings_kick">重新注册备援通话</string>
+  <string name="settings_kick_summary">短暂关闭再开启跨 SIM 通话，使 iwlan 重新注册</string>
+  <string name="settings_vpn_exclusion">将 iwlan 从 Google VPN 排除</string>
+  <string name="settings_vpn_exclusion_summary">让 WLAN 通话和备援通话绕过 VPN</string>
+  <string name="settings_vpn_error">无法检查 Google VPN 的排除项</string>
+  <string name="settings_third_party_vpn_tip">它覆盖了系统 UID 1000。请在其绕过或排除列表中加入 com.google.android.iwlan。</string>
+  <string name="settings_copy_iwlan">复制 com.google.android.iwlan</string>
+
+  <!-- SIMs -->
+  <string name="settings_confirm_sims">备援通话 SIM</string>
+  <string name="settings_confirm_sims_set">由 %1$s 接收备援通话</string>
+  <string name="settings_confirm_sims_unset">尚未确认</string>
+
+  <!-- Recovery -->
+  <string name="settings_restore">恢复已记录的更改</string>
+  <string name="settings_restore_summary">查看结果后可选择卸载</string>
+  <string name="settings_restore_scope">会关闭自动修复，并撤销已记录的 SIM 开关与 Google VPN 中 iwlan 排除项的更改。原值未知或已被其他应用更改的项目将跳过。</string>
+  <string name="settings_carrier_data">作为数据 SIM 应用</string>
+  <string name="settings_carrier_calling">作为通话 SIM 应用</string>
+  <string name="settings_subscription">订阅 %1$d</string>
+  <string name="settings_carrier_scope">恢复会保留这些运营商配置。重置需在各 SIM 页面单独进行：它会关闭自动修复，并清除该 SIM 的全部临时覆盖项，包括其他应用的配置；持久覆盖项会保留。重置前请先核对此处列出的角色。</string>
+
+  <!-- App -->
+  <string name="settings_notifications">通知</string>
+  <string name="settings_notifications_summary">备援通话中断或恢复时提醒</string>
+  <string name="settings_language">语言</string>
+
+  <!-- Diagnostics -->
+  <string name="settings_share_diagnostics">分享诊断信息</string>
+  <string name="settings_copy_diagnostics">复制诊断信息</string>
+  <string name="settings_diagnostics_subject">Pixel XSIM 诊断信息</string>
+  <string name="settings_diagnostics_footer">包含应用与守护进程版本、设备型号与系统版本、SIM 与运营商名称、VPN 应用以及近期状态记录。</string>
+
+  <!-- About -->
+  <string name="settings_version">版本</string>
+  <string name="settings_source">源代码</string>
+  <string name="settings_license">许可证</string>
+  <string name="settings_license_value">MIT 许可证</string>
+
+  <!-- Recovery results -->
+  <string name="settings_restore_results">恢复结果</string>
+  <string name="settings_reset_results">运营商配置重置结果</string>
+  <string name="settings_uninstall_scope">跳过的更改和运营商配置可能仍会保留。选择“完成”可返回检查各张 SIM。继续会停止守护进程并打开系统卸载确认。卸载会删除恢复记录。</string>
+  <string name="settings_uninstall">停止并打开卸载确认</string>
+  <string name="settings_outcome_done">已完成</string>
+  <string name="settings_outcome_nothing">无需恢复</string>
+  <string name="settings_outcome_kept">需单独重置</string>
+  <string name="settings_carrier_kept">运营商配置仍保留</string>
+  <string name="settings_restore_nothing">没有已记录的开关或 VPN 更改</string>
+  <string name="settings_details_expanded">已展开</string>
+  <string name="settings_details_collapsed">已收起</string>
+</resources>
