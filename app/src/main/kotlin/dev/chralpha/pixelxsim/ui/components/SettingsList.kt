@@ -2,9 +2,11 @@ package dev.chralpha.pixelxsim.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -15,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -65,7 +68,8 @@ fun SettingsGroup(
 private val Large = 24.dp
 private val Small = 4.dp
 
-private fun segmentShape(
+/** Shape of row [index] of [count] in a group, for lazy lists that cannot use [SettingsGroup]. */
+fun segmentShape(
     index: Int,
     count: Int,
 ) = RoundedCornerShape(
@@ -131,7 +135,10 @@ fun NavigationRow(
     }
 }
 
-/** A switch whose whole row toggles, with toggle haptics. */
+/**
+ * A switch whose whole row toggles, with toggle haptics. While [busy] (its change is running) the switch gives way
+ * to a progress indicator and the row does not toggle.
+ */
 @Composable
 fun SwitchRow(
     title: String,
@@ -141,20 +148,24 @@ fun SwitchRow(
     summary: String? = null,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    busy: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val active = enabled && !busy
     SettingsRow(
         title,
         modifier =
-            modifier.toggleable(checked, enabled = enabled, role = Role.Switch) {
+            modifier.toggleable(checked, enabled = active, role = Role.Switch) {
                 haptics.toggle(it)
                 onCheckedChange(it)
             },
         summary = summary,
         icon = icon,
-        enabled = enabled,
+        enabled = active,
     ) {
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+            if (busy) BusyIndicator() else Switch(checked = checked, onCheckedChange = null, enabled = active)
+        }
     }
 }
 

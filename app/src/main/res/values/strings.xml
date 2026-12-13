@@ -22,6 +22,9 @@
   <string name="done">Done</string>
   <string name="back">Back</string>
   <string name="details">Details</string>
+  <string name="details_expanded">Expanded</string>
+  <string name="details_collapsed">Collapsed</string>
+  <string name="signal_bars">Signal %1$d of 4 bars</string>
   <string name="unknown_value">—</string>
   <string name="updated_just_now">Updated just now</string>
   <string name="updated_ago">Updated %1$s</string>

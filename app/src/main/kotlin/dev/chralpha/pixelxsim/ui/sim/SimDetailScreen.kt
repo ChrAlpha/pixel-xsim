@@ -31,6 +31,9 @@ import dev.chralpha.pixelxsim.ui.components.EmptyState
 import dev.chralpha.pixelxsim.ui.components.NavigationRow
 import dev.chralpha.pixelxsim.ui.components.SettingsGroup
 import dev.chralpha.pixelxsim.ui.components.SettingsRow
+import dev.chralpha.pixelxsim.ui.components.SignalBars
+import dev.chralpha.pixelxsim.ui.components.SwitchRow
+import dev.chralpha.pixelxsim.ui.components.TechnicalDetails
 import dev.chralpha.pixelxsim.ui.components.Tone
 import dev.chralpha.pixelxsim.ui.components.ValueRow
 import dev.chralpha.pixelxsim.ui.components.XsimDimens
@@ -210,7 +213,7 @@ private fun SwitchesGroup(
         footer = stringResource(R.string.sim_switches_footer),
     ) {
         row {
-            ProgressSwitchRow(
+            SwitchRow(
                 stringResource(R.string.auto_data_switch),
                 checked = autoData == true,
                 onCheckedChange = {
@@ -224,7 +227,7 @@ private fun SwitchesGroup(
             )
         }
         row {
-            ProgressSwitchRow(
+            SwitchRow(
                 stringResource(R.string.cross_sim),
                 checked = crossSim == true,
                 onCheckedChange = {
@@ -250,7 +253,6 @@ private fun CarrierGroup(
     actions: AppActions,
 ) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    var showKeys by rememberSaveable { mutableStateOf(false) }
     val missing = sim.missingCarrierConfigKeys
     val tone = sim.carrierTone(role)
     SettingsGroup(title = stringResource(R.string.sim_carrier), footer = stringResource(R.string.sim_carrier_footer)) {
@@ -285,21 +287,17 @@ private fun CarrierGroup(
         }
         if (missing.isNotEmpty()) {
             row {
-                DisclosureRow(
-                    stringResource(R.string.sim_technical_details),
-                    expanded = showKeys,
-                    onExpandedChange = { showKeys = it },
-                    icon = R.drawable.ic_developer_mode,
-                ) {
-                    Column {
+                TechnicalDetails(
+                    missing.joinToString("\n"),
+                    Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    header = {
                         Text(
                             stringResource(R.string.sim_missing_keys),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        missing.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
+                    },
+                )
             }
         }
         row {

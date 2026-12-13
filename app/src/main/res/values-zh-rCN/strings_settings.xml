@@ -78,6 +78,4 @@
   <string name="settings_outcome_kept">需单独重置</string>
   <string name="settings_carrier_kept">运营商配置仍保留</string>
   <string name="settings_restore_nothing">没有已记录的开关或 VPN 更改</string>
-  <string name="settings_details_expanded">已展开</string>
-  <string name="settings_details_collapsed">已收起</string>
 </resources>

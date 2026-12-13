@@ -10,7 +10,6 @@
   <string name="sim_network">Mobile network</string>
   <string name="sim_network_summary">%1$s · %2$s</string>
   <string name="sim_network_summary_roaming">%1$s · %2$s · Roaming</string>
-  <string name="sim_signal">Signal strength: %1$d of 4 bars</string>
   <string name="sim_iwlan">Wi-Fi calling tunnel</string>
   <string name="sim_iwlan_connected">Network and carrier tunnel connected</string>
   <string name="sim_iwlan_tunnel_down">Network connected, carrier tunnel not connected</string>
@@ -38,7 +37,6 @@
   <string name="sim_overrides_data">Data SIM overrides applied</string>
   <string name="sim_overrides_calling">Calling SIM overrides applied</string>
   <string name="sim_overrides_none">No overrides applied</string>
-  <string name="sim_technical_details">Technical details</string>
   <string name="sim_missing_keys">Missing CarrierConfig keys</string>
   <string name="sim_reset">Reset carrier settings</string>
   <string name="sim_reset_summary">Clear temporary overrides on this SIM</string>

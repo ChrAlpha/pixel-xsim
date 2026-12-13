@@ -78,6 +78,4 @@
   <string name="settings_outcome_kept">Reset separately</string>
   <string name="settings_carrier_kept">Carrier settings remain</string>
   <string name="settings_restore_nothing">No recorded switch or VPN changes</string>
-  <string name="settings_details_expanded">Expanded</string>
-  <string name="settings_details_collapsed">Collapsed</string>
 </resources>

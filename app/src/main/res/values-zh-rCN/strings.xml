@@ -22,6 +22,9 @@
   <string name="done">完成</string>
   <string name="back">返回</string>
   <string name="details">详情</string>
+  <string name="details_expanded">已展开</string>
+  <string name="details_collapsed">已收起</string>
+  <string name="signal_bars">信号 %1$d 格（共 4 格）</string>
   <string name="unknown_value">—</string>
   <string name="updated_just_now">刚刚更新</string>
   <string name="updated_ago">%1$s更新</string>

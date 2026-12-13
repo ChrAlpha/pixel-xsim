@@ -276,9 +276,13 @@ class AppViewModel internal constructor(
                             }
                         }
                     },
+                    // Periodic cached reads fail silently (the data age shows staleness); fresh reads report.
                     onFailure = { failure ->
                         mutableState.update {
-                            it.copy(refreshing = false, error = failure.message ?: failure.javaClass.simpleName)
+                            it.copy(
+                                refreshing = false,
+                                error = if (fresh) failure.message ?: failure.javaClass.simpleName else it.error,
+                            )
                         }
                     },
                 )

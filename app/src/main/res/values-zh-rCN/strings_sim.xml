@@ -10,7 +10,6 @@
   <string name="sim_network">移动网络</string>
   <string name="sim_network_summary">%1$s · %2$s</string>
   <string name="sim_network_summary_roaming">%1$s · %2$s · 漫游中</string>
-  <string name="sim_signal">信号强度：%1$d/4 格</string>
   <string name="sim_iwlan">WLAN 通话隧道</string>
   <string name="sim_iwlan_connected">网络和运营商隧道均已连接</string>
   <string name="sim_iwlan_tunnel_down">网络已连接，运营商隧道未连接</string>
@@ -37,7 +36,6 @@
   <string name="sim_overrides_data">已应用数据 SIM 覆盖项</string>
   <string name="sim_overrides_calling">已应用通话 SIM 覆盖项</string>
   <string name="sim_overrides_none">未应用覆盖项</string>
-  <string name="sim_technical_details">技术详情</string>
   <string name="sim_missing_keys">缺少的 CarrierConfig 键</string>
   <string name="sim_reset">重置运营商配置</string>
   <string name="sim_reset_summary">清除这张 SIM 的临时覆盖项</string>

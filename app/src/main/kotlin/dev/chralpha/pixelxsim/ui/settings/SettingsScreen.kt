@@ -43,6 +43,7 @@ import dev.chralpha.pixelxsim.ui.components.NavigationRow
 import dev.chralpha.pixelxsim.ui.components.SettingsGroup
 import dev.chralpha.pixelxsim.ui.components.SettingsRow
 import dev.chralpha.pixelxsim.ui.components.StatusPill
+import dev.chralpha.pixelxsim.ui.components.SwitchRow
 import dev.chralpha.pixelxsim.ui.components.Tone
 import dev.chralpha.pixelxsim.ui.components.ValueRow
 import dev.chralpha.pixelxsim.ui.components.XsimDimens
@@ -226,7 +227,7 @@ private fun RepairGroups(
         footer = stringResource(R.string.settings_auto_repair_scope),
     ) {
         row {
-            BusySwitchRow(
+            SwitchRow(
                 title = stringResource(R.string.settings_auto_repair),
                 checked = enabled,
                 onCheckedChange = actions::setAutoRepair,
@@ -287,7 +288,7 @@ private fun VpnGroup(
     SettingsGroup(title = stringResource(R.string.settings_section_vpn)) {
         if (exclusion != null) {
             row {
-                BusySwitchRow(
+                SwitchRow(
                     title = stringResource(R.string.settings_vpn_exclusion),
                     checked = exclusion,
                     onCheckedChange = actions::setGoogleVpnExclusion,

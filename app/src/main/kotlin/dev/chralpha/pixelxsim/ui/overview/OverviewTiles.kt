@@ -37,6 +37,7 @@ import dev.chralpha.pixelxsim.core.model.backupCallingReady
 import dev.chralpha.pixelxsim.ui.autoRepairLabelRes
 import dev.chralpha.pixelxsim.ui.callingSim
 import dev.chralpha.pixelxsim.ui.components.CardHeader
+import dev.chralpha.pixelxsim.ui.components.SignalBars
 import dev.chralpha.pixelxsim.ui.components.StatusChip
 import dev.chralpha.pixelxsim.ui.components.StatusDot
 import dev.chralpha.pixelxsim.ui.components.Tone
@@ -229,29 +230,5 @@ private fun RadioLine(sim: SimStatus) {
         )
         val level = sim.signalLevel
         if (radio != RadioGeneration.UNKNOWN && level != null) SignalBars(level)
-    }
-}
-
-/** Four rising bars, [level] of them filled, like the status bar's signal icon. */
-@Composable
-private fun SignalBars(level: Int) {
-    val filled = MaterialTheme.colorScheme.onSurface
-    val empty = MaterialTheme.colorScheme.outlineVariant
-    val description = stringResource(R.string.overview_signal_bars, level.coerceIn(0, 4))
-    Canvas(Modifier.size(width = 18.dp, height = 14.dp).semantics { contentDescription = description }) {
-        val gap = 2.dp.toPx()
-        val bar = (size.width - gap * 3) / 4
-        val radius = CornerRadius(1.dp.toPx())
-        repeat(4) { index ->
-            val height = size.height * (index + 1) / 4
-            val x =
-                (bar + gap) * index.let { if (layoutDirection == LayoutDirection.Rtl) 3 - it else it }
-            drawRoundRect(
-                color = if (index < level) filled else empty,
-                topLeft = Offset(x, size.height - height),
-                size = Size(bar, height),
-                cornerRadius = radius,
-            )
-        }
     }
 }

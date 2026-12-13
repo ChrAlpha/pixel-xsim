@@ -33,6 +33,7 @@ import dev.chralpha.pixelxsim.ui.AppActions
 import dev.chralpha.pixelxsim.ui.AppUiState
 import dev.chralpha.pixelxsim.ui.PendingAction
 import dev.chralpha.pixelxsim.ui.components.BusyIndicator
+import dev.chralpha.pixelxsim.ui.components.TechnicalDetails
 import dev.chralpha.pixelxsim.ui.components.Tone
 import dev.chralpha.pixelxsim.ui.components.role
 import dev.chralpha.pixelxsim.ui.eventTitle

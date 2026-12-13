@@ -31,7 +31,6 @@
   <string name="overview_vpn_google">Google VPN</string>
   <string name="overview_vpn_covers">覆盖了 WLAN 通话</string>
   <string name="overview_vpn_bypassed">WLAN 通话不经过 VPN</string>
-  <string name="overview_signal_bars">信号 %1$d/4 格</string>
   <plurals name="overview_repairs">
     <item quantity="other">%d 次修复</item>
   </plurals>

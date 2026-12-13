@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -54,8 +55,12 @@ import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealEvent
 import dev.chralpha.pixelxsim.ui.clockTime
 import dev.chralpha.pixelxsim.ui.components.EmptyState
+import dev.chralpha.pixelxsim.ui.components.ExpandIcon
 import dev.chralpha.pixelxsim.ui.components.SectionTitle
+import dev.chralpha.pixelxsim.ui.components.TechnicalText
 import dev.chralpha.pixelxsim.ui.components.XsimDimens
+import dev.chralpha.pixelxsim.ui.components.expandedStateDescription
+import dev.chralpha.pixelxsim.ui.components.segmentShape
 import dev.chralpha.pixelxsim.ui.dateTime
 import dev.chralpha.pixelxsim.ui.eventTitle
 import dev.chralpha.pixelxsim.ui.label
@@ -160,7 +165,7 @@ fun LazyListScope.eventLogItems(
         itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "event" }) { index, row ->
             EventItem(
                 row = row,
-                shape = groupShape(index, rows.size),
+                shape = segmentShape(index, rows.size),
                 expanded = row.key in log.expanded,
                 onToggle = { log.toggle(row.key) },
                 modifier = Modifier.padding(bottom = XsimDimens.GroupGap),
@@ -296,11 +301,14 @@ private fun EventItem(
     Surface(modifier.fillMaxWidth(), shape = shape, color = XsimTheme.surfaces.card) {
         val toggleLabel =
             stringResource(if (expanded) R.string.activity_hide_details else R.string.activity_show_details)
+        val expandedState = expandedStateDescription(expanded)
         Column(
             if (detail == null) {
                 Modifier.semantics(mergeDescendants = true) {}
             } else {
-                Modifier.clickable(onClickLabel = toggleLabel, onClick = onToggle)
+                Modifier
+                    .clickable(onClickLabel = toggleLabel, onClick = onToggle)
+                    .semantics { stateDescription = expandedState }
             },
         ) {
             ListItem(
@@ -310,25 +318,16 @@ private fun EventItem(
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(clockTime(row.event.timestampMs), style = MaterialTheme.typography.labelMedium.tabular)
-                        if (detail != null) ExpandArrow(expanded)
+                        if (detail != null) ExpandIcon(expanded, Modifier.padding(start = 4.dp))
                     }
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
             AnimatedVisibility(expanded && detail != null) {
-                TechnicalDetail(detail.orEmpty())
+                TechnicalText(detail.orEmpty(), Modifier.padding(start = 56.dp, end = 16.dp, bottom = 16.dp))
             }
         }
     }
-}
-
-@Composable
-private fun ExpandArrow(expanded: Boolean) {
-    Icon(
-        painterResource(if (expanded) R.drawable.ic_keyboard_arrow_up else R.drawable.ic_keyboard_arrow_down),
-        contentDescription = null,
-        modifier = Modifier.padding(start = 4.dp).size(20.dp),
-    )
 }
 
 @Composable
@@ -346,38 +345,4 @@ private fun OutcomeIcon(ok: Boolean) {
             tint = XsimTheme.status.bad.color,
         )
     }
-}
-
-/** The daemon's own English text for an event, selectable for copying. */
-@Composable
-private fun TechnicalDetail(text: String) {
-    Surface(
-        Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 16.dp),
-        shape = MaterialTheme.shapes.large,
-        color = XsimTheme.surfaces.block,
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(R.string.details),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SelectionContainer {
-                Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-            }
-        }
-    }
-}
-
-private val GroupOuter = 24.dp
-private val GroupInner = 4.dp
-
-/** Pixel Settings grouping: large outer corners on the first and last row, small corners between rows. */
-private fun groupShape(
-    index: Int,
-    count: Int,
-): RoundedCornerShape {
-    val top = if (index == 0) GroupOuter else GroupInner
-    val bottom = if (index == count - 1) GroupOuter else GroupInner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }

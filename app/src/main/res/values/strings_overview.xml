@@ -31,7 +31,6 @@
   <string name="overview_vpn_google">VPN by Google</string>
   <string name="overview_vpn_covers">Covers Wi-Fi calling</string>
   <string name="overview_vpn_bypassed">Wi-Fi calling bypasses it</string>
-  <string name="overview_signal_bars">Signal %1$d of 4 bars</string>
   <plurals name="overview_repairs">
     <item quantity="one">%d repair</item>
     <item quantity="other">%d repairs</item>
