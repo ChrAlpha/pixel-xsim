@@ -46,14 +46,31 @@ jobs:
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
-          # Ensure zero native .so libraries (100% 16KB page-size safe)
+          test -f "app/build/outputs/apk/release/app-release-unsigned.apk"
+          # Verify no custom JNI .so libraries and 16KB ELF page alignment for any bundled AndroidX .so
+          TMPD=$(mktemp -d)
+          trap 'rm -rf "$TMPD"' EXIT
+          unzip -q "$APK" "classes*.dex" -d "$TMPD"
           if unzip -l "$APK" | grep -q '\.so$'; then
-            echo "ERROR: Unexpected native .so library in APK"
-            unzip -l "$APK" | grep '\.so$'
-            exit 1
+            unzip -q "$APK" "lib/arm64-v8a/*.so" -d "$TMPD" || true
+            for so in "$TMPD"/lib/arm64-v8a/*.so; do
+              [ -f "$so" ] || continue
+              base=$(basename "$so")
+              if [ "$base" != "libandroidx.graphics.path.so" ]; then
+                echo "ERROR: Unexpected native .so library in APK: $base"
+                exit 1
+              fi
+              if readelf -lW "$so" | awk '/LOAD/ { if ($NF != "0x4000" && $NF != "0x10000") exit 1 }'; then
+                echo "Verified 16KB ELF alignment for $base"
+              else
+                echo "ERROR: $base is not 16KB ELF page-aligned"
+                exit 1
+              fi
+            done
           fi
           # Verify critical manifest components and permissions via aapt2
           AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          DEXDUMP="$ANDROID_HOME/build-tools/37.0.0/dexdump"
           BADGING=$("$AAPT2" dump badging "$APK")
           echo "$BADGING" | grep -q "android.permission.ACCESS_LOCAL_NETWORK"
           echo "$BADGING" | grep -q "android.permission.USE_LOOPBACK_INTERFACE"
@@ -61,6 +78,12 @@ jobs:
           echo "$XMLTREE" | grep -q "XsimConfigBrokerInstrumentation"
           echo "$XMLTREE" | grep -q "XsimBinderProvider"
           echo "$XMLTREE" | grep -q "WirelessPairingService"
+          # Verify XsimDaemon is packaged for app_process and compileOnly hidden-stubs are not leaked
+          "$DEXDUMP" -f "$TMPD"/classes*.dex | grep "Class descriptor" | grep -q "Ldev/chralpha/pixelxsim/daemon/XsimDaemon;"
+          if "$DEXDUMP" -f "$TMPD"/classes*.dex | grep "Class descriptor" | grep -q "Landroid/app/IInstrumentationWatcher"; then
+            echo "ERROR: hidden-stubs class leaked into APK DEX"
+            exit 1
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
