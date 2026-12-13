@@ -1,13 +1,7 @@
 package dev.chralpha.pixelxsim.adb
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.net.nsd.DiscoveryRequest
 import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
-import android.net.wifi.WifiManager
-import android.os.Build
-import dev.chralpha.pixelxsim.ui.PermissionPolicy
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -19,9 +13,7 @@ import java.net.BindException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
-import java.util.concurrent.Executors
 
 data class ResolvedEndpoint(
     val host: String,
@@ -40,42 +32,28 @@ sealed interface DiscoveryEvent {
     ) : DiscoveryEvent
 }
 
-class AdbMdnsDiscovery(
-    context: Context,
+class AdbMdnsDiscovery internal constructor(
+    private val driver: NsdDriver,
 ) : Closeable {
-    private val appContext = context.applicationContext
-    private val executor = Executors.newSingleThreadExecutor()
+    constructor(context: Context) : this(AndroidNsdDriver(context))
 
-    override fun close() {
-        executor.shutdownNow()
-    }
-
-    private fun hasLocalNetworkPermission(): Boolean =
-        PermissionPolicy.hasLocalNetworkPermission(Build.VERSION.SDK_INT) {
-            appContext.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-        }
+    override fun close() = driver.close()
 
     fun observe(serviceType: String): Flow<DiscoveryEvent> =
         callbackFlow {
-            if (!hasLocalNetworkPermission()) {
+            if (!driver.hasPermission()) {
                 trySend(DiscoveryEvent.PermissionDenied)
                 close()
                 return@callbackFlow
             }
-            val nsd = appContext.getSystemService(NsdManager::class.java)
-            val wifi = appContext.getSystemService(WifiManager::class.java)
-            val lock =
-                runCatching {
-                    wifi?.createMulticastLock("pixel-xsim-mdns")?.apply { setReferenceCounted(false) }
-                }.getOrNull()
-            runCatching { lock?.acquire() }
+            val lock = driver.acquireMulticastLock()
             val monitor = Any()
             var active = true
             var discoveryRequested = false
             val endpoints = linkedMapOf<String, ResolvedEndpoint>()
-            val callbacks = mutableMapOf<String, NsdManager.ServiceInfoCallback>()
-            val pending = mutableMapOf<String, NsdServiceInfo>()
-            val queue = ArrayDeque<NsdServiceInfo>()
+            val callbacks = mutableMapOf<String, NsdDriver.ServiceListener>()
+            val pending = mutableMapOf<String, NsdDriver.Service>()
+            val queue = ArrayDeque<NsdDriver.Service>()
             var resolving = false
             var lastEndpoint: ResolvedEndpoint? = null
 
@@ -87,14 +65,10 @@ class AdbMdnsDiscovery(
                 }
             }
 
-            fun isPermissionFailure(errorCode: Int): Boolean =
-                (Build.VERSION.SDK_INT >= 37 && errorCode == NsdManager.FAILURE_PERMISSION_DENIED) ||
-                    !hasLocalNetworkPermission()
-
             fun fail(errorCode: Int) {
                 active = false
                 trySend(
-                    if (isPermissionFailure(errorCode)) {
+                    if (driver.isPermissionFailure(errorCode)) {
                         DiscoveryEvent.PermissionDenied
                     } else {
                         DiscoveryEvent.Failed(errorCode)
@@ -103,58 +77,46 @@ class AdbMdnsDiscovery(
                 close()
             }
 
-            @Suppress("DEPRECATION")
-            fun resolve(info: NsdServiceInfo) {
-                val addresses = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
-                val localAddresses =
-                    runCatching {
-                        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap {
-                            runCatching { it.inetAddresses.toList() }.getOrDefault(emptyList())
-                        }
-                    }.getOrDefault(emptyList())
-                val host = selectLocalHost(addresses, localAddresses)
-                val endpoint =
-                    host?.takeIf { isLocalPortBound(it, info.port) }?.let { address ->
-                        formatHostAddress(address)?.let { ResolvedEndpoint(it, info.port) }
-                    }
-                endpoints.remove(info.serviceName)
-                if (endpoint != null) endpoints[info.serviceName] = endpoint
+            fun resolve(info: NsdDriver.Service) {
+                val endpoint = driver.endpoint(info)
+                endpoints.remove(info.name)
+                if (endpoint != null) endpoints[info.name] = endpoint
                 emitEndpoint()
             }
 
             fun resolveNext() {
                 if (!active || resolving || queue.isEmpty()) return
                 val info = queue.removeFirst()
-                if (pending[info.serviceName] !== info) {
+                if (pending[info.name] !== info) {
                     resolveNext()
                     return
                 }
                 resolving = true
                 val listener =
-                    object : NsdManager.ResolveListener {
-                        override fun onResolveFailed(
-                            serviceInfo: NsdServiceInfo,
-                            errorCode: Int,
-                        ) {
+                    object : NsdDriver.ServiceListener {
+                        override fun lost() = Unit
+
+                        override fun failed(errorCode: Int) {
                             synchronized(monitor) {
                                 if (!active) return
-                                if (pending[info.serviceName] === info) pending.remove(info.serviceName)
+                                if (pending[info.name] === info) pending.remove(info.name)
                                 resolving = false
-                                if (isPermissionFailure(errorCode)) {
+                                if (driver.isPermissionFailure(errorCode)) {
                                     fail(errorCode)
                                 } else {
-                                    // Already-active failures also release this queue slot. Never spin on a busy resolver.
+                                    endpoints.remove(info.name)
+                                    emitEndpoint()
                                     resolveNext()
                                 }
                             }
                         }
 
-                        override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                        override fun updated(service: NsdDriver.Service) {
                             synchronized(monitor) {
                                 if (!active) return
-                                if (pending[info.serviceName] === info) {
-                                    pending.remove(info.serviceName)
-                                    resolve(serviceInfo)
+                                if (pending[info.name] === info) {
+                                    pending.remove(info.name)
+                                    resolve(service)
                                 }
                                 resolving = false
                                 resolveNext()
@@ -162,19 +124,20 @@ class AdbMdnsDiscovery(
                         }
                     }
                 try {
-                    @Suppress("DEPRECATION")
-                    nsd.resolveService(info, listener)
+                    driver.resolve(info, listener)
                 } catch (_: SecurityException) {
                     active = false
                     trySend(DiscoveryEvent.PermissionDenied)
                     close()
                 } catch (_: Exception) {
                     synchronized(monitor) {
-                        if (pending[info.serviceName] === info) pending.remove(info.serviceName)
+                        if (pending[info.name] === info) pending.remove(info.name)
                         resolving = false
-                        if (!hasLocalNetworkPermission()) {
+                        if (!driver.hasPermission()) {
                             fail(NsdManager.FAILURE_INTERNAL_ERROR)
                         } else {
+                            endpoints.remove(info.name)
+                            emitEndpoint()
                             resolveNext()
                         }
                     }
@@ -182,20 +145,8 @@ class AdbMdnsDiscovery(
             }
 
             val listener =
-                object : NsdManager.DiscoveryListener {
-                    override fun onDiscoveryStarted(type: String) = Unit
-
-                    override fun onDiscoveryStopped(type: String) = Unit
-
-                    override fun onStopDiscoveryFailed(
-                        type: String,
-                        errorCode: Int,
-                    ) = Unit
-
-                    override fun onStartDiscoveryFailed(
-                        type: String,
-                        errorCode: Int,
-                    ) {
+                object : NsdDriver.DiscoveryListener {
+                    override fun failed(errorCode: Int) {
                         synchronized(monitor) {
                             if (!active) return
                             discoveryRequested = false
@@ -203,34 +154,34 @@ class AdbMdnsDiscovery(
                         }
                     }
 
-                    override fun onServiceLost(info: NsdServiceInfo) {
+                    override fun lost(service: NsdDriver.Service) {
                         synchronized(monitor) {
                             if (!active) return
-                            if (Build.VERSION.SDK_INT >= 34) {
+                            if (driver.supportsUpdates) {
                                 callbacks
                                     .remove(
-                                        info.serviceName,
-                                    )?.let { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+                                        service.name,
+                                    )?.let { runCatching { driver.unregister(it) } }
                             }
-                            pending.remove(info.serviceName)
-                            endpoints.remove(info.serviceName)
+                            pending.remove(service.name)
+                            endpoints.remove(service.name)
                             emitEndpoint()
                         }
                     }
 
-                    override fun onServiceFound(info: NsdServiceInfo) {
+                    override fun found(service: NsdDriver.Service) {
                         synchronized(monitor) {
                             if (!active) return
-                            if (Build.VERSION.SDK_INT >= 34) {
-                                val name = info.serviceName
+                            if (driver.supportsUpdates) {
+                                val name = service.name
                                 if (callbacks.containsKey(name)) return
                                 val callback =
-                                    object : NsdManager.ServiceInfoCallback {
-                                        override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                                    object : NsdDriver.ServiceListener {
+                                        override fun failed(errorCode: Int) {
                                             synchronized(monitor) {
                                                 if (!active || callbacks[name] !== this) return
                                                 callbacks.remove(name)
-                                                if (isPermissionFailure(errorCode)) {
+                                                if (driver.isPermissionFailure(errorCode)) {
                                                     fail(errorCode)
                                                 } else {
                                                     endpoints.remove(name)
@@ -239,25 +190,23 @@ class AdbMdnsDiscovery(
                                             }
                                         }
 
-                                        override fun onServiceUpdated(updated: NsdServiceInfo) {
+                                        override fun updated(service: NsdDriver.Service) {
                                             synchronized(monitor) {
-                                                if (active && callbacks[name] === this) resolve(updated)
+                                                if (active && callbacks[name] === this) resolve(service)
                                             }
                                         }
 
-                                        override fun onServiceLost() {
+                                        override fun lost() {
                                             synchronized(monitor) {
                                                 if (!active || callbacks[name] !== this) return
                                                 endpoints.remove(name)
                                                 emitEndpoint()
                                             }
                                         }
-
-                                        override fun onServiceInfoCallbackUnregistered() = Unit
                                     }
                                 callbacks[name] = callback
                                 try {
-                                    nsd.registerServiceInfoCallback(info, executor, callback)
+                                    driver.register(service, callback)
                                 } catch (_: SecurityException) {
                                     active = false
                                     trySend(DiscoveryEvent.PermissionDenied)
@@ -266,13 +215,13 @@ class AdbMdnsDiscovery(
                                     callbacks.remove(name)
                                     endpoints.remove(name)
                                     emitEndpoint()
-                                    if (!hasLocalNetworkPermission()) {
+                                    if (!driver.hasPermission()) {
                                         fail(NsdManager.FAILURE_INTERNAL_ERROR)
                                     }
                                 }
-                            } else if (!pending.containsKey(info.serviceName)) {
-                                pending[info.serviceName] = info
-                                queue.addLast(info)
+                            } else if (!pending.containsKey(service.name)) {
+                                pending[service.name] = service
+                                queue.addLast(service)
                                 resolveNext()
                             }
                         }
@@ -281,17 +230,7 @@ class AdbMdnsDiscovery(
             synchronized(monitor) {
                 try {
                     discoveryRequested = true
-                    if (Build.VERSION.SDK_INT >= 37) {
-                        val request =
-                            DiscoveryRequest
-                                .Builder(
-                                    serviceType,
-                                ).setFlags(DiscoveryRequest.FLAG_NO_PICKER)
-                                .build()
-                        nsd.discoverServices(request, executor, listener)
-                    } else {
-                        nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
-                    }
+                    driver.startDiscovery(serviceType, listener)
                 } catch (_: SecurityException) {
                     active = false
                     discoveryRequested = false
@@ -307,15 +246,15 @@ class AdbMdnsDiscovery(
                     active = false
                     if (discoveryRequested) {
                         discoveryRequested = false
-                        runCatching { nsd.stopServiceDiscovery(listener) }
+                        runCatching { driver.stopDiscovery(listener) }
                     }
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        callbacks.values.forEach { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+                    if (driver.supportsUpdates) {
+                        callbacks.values.forEach { runCatching { driver.unregister(it) } }
                     }
                     callbacks.clear()
                     pending.clear()
                     queue.clear()
-                    runCatching { if (lock?.isHeld == true) lock.release() }
+                    runCatching { lock.close() }
                 }
             }
         }

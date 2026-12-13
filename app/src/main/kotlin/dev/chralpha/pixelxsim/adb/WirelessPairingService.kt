@@ -20,23 +20,75 @@ import dev.chralpha.pixelxsim.R
 import dev.chralpha.pixelxsim.ui.PermissionPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 class WirelessPairingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var discovery: AdbMdnsDiscovery
     private lateinit var activator: WirelessAdbActivator
-    private var discoveryJob: Job? = null
-    private var submitJob: Job? = null
+    private lateinit var controller: WirelessPairingController
 
     override fun onCreate() {
         super.onCreate()
         discovery = AdbMdnsDiscovery(this)
         activator = WirelessAdbActivator(this)
         createChannels()
+        controller =
+            WirelessPairingController(
+                scope,
+                object : WirelessPairingController.Host {
+                    override fun promote(message: Int) = this@WirelessPairingService.promote(getString(message))
+
+                    override fun showPairingPrompt(endpoint: ResolvedEndpoint) = showPairingNotification(endpoint)
+
+                    override fun updateStatus(message: Int) {
+                        notifySafely(FOREGROUND_NOTIFICATION_ID, notification(getString(message), CHANNEL_STATUS, true))
+                    }
+
+                    override fun stopForegroundAndPostResult(
+                        message: Int?,
+                        detail: String?,
+                    ) {
+                        ServiceCompat.stopForeground(this@WirelessPairingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        if (message != null) {
+                            val text =
+                                when (message) {
+                                    R.string.daemon_start_failed ->
+                                        getString(
+                                            message,
+                                            detail ?: getString(R.string.connect_endpoint_not_found),
+                                        )
+                                    R.string.pairing_failed -> getString(message, detail)
+                                    else -> getString(message)
+                                }
+                            notifySafely(RESULT_NOTIFICATION_ID, notification(text, CHANNEL_ALERT, false))
+                        }
+                    }
+
+                    override fun cancelResult() {
+                        NotificationManagerCompat.from(this@WirelessPairingService).cancel(RESULT_NOTIFICATION_ID)
+                    }
+
+                    override fun stopSelf() = this@WirelessPairingService.stopSelf()
+
+                    override fun hasLocalNetworkPermission() = this@WirelessPairingService.hasLocalNetworkPermission()
+
+                    override fun observePairing() = discovery.observe(AdbMdnsDiscovery.PAIRING_SERVICE)
+
+                    override suspend fun discoverConnect() =
+                        discovery.discover(AdbMdnsDiscovery.CONNECT_SERVICE, 15_000)
+
+                    override suspend fun pair(
+                        host: String,
+                        port: Int,
+                        code: String,
+                    ) = activator.pair(host, port, code)
+
+                    override suspend fun startDaemon(endpoint: ResolvedEndpoint) =
+                        activator.startDaemon(endpoint.host, endpoint.port)
+                },
+            )
     }
 
     override fun onStartCommand(
@@ -45,98 +97,22 @@ class WirelessPairingService : Service() {
         startId: Int,
     ): Int {
         if (intent == null) return START_NOT_STICKY
-        when (intent.action) {
-            ACTION_CANCEL -> {
-                discoveryJob?.cancel()
-                submitJob?.cancel()
-                NotificationManagerCompat.from(this).cancel(RESULT_NOTIFICATION_ID)
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
+        val rawCode =
+            if (intent.action == ACTION_SUBMIT) {
+                RemoteInput
+                    .getResultsFromIntent(intent)
+                    ?.getCharSequence(EXTRA_CODE)
+                    ?.toString()
+                    .orEmpty()
+            } else {
+                ""
             }
-            ACTION_SUBMIT -> {
-                promote(getString(R.string.pairing_in_progress))
-                if (submitJob?.isActive == true) return START_NOT_STICKY
-                discoveryJob?.cancel()
-                val rawCode =
-                    RemoteInput
-                        .getResultsFromIntent(
-                            intent,
-                        )?.getCharSequence(EXTRA_CODE)
-                        ?.toString()
-                        .orEmpty()
-                val code = sanitizePairingCode(rawCode)
-                val host = intent.getStringExtra(EXTRA_HOST).orEmpty()
-                val port = intent.getIntExtra(EXTRA_PORT, -1)
-                submitJob =
-                    scope.launch {
-                        val result = activator.pair(host, port, code)
-                        if (result.isSuccess) {
-                            notifySafely(
-                                FOREGROUND_NOTIFICATION_ID,
-                                notification(getString(R.string.pairing_complete), CHANNEL_STATUS, true),
-                            )
-                            val endpoint = discovery.discover(AdbMdnsDiscovery.CONNECT_SERVICE, 15_000)
-                            val launch = endpoint?.let { activator.startDaemon(it.host, it.port) }
-                            finish(
-                                if (launch?.isSuccess == true) {
-                                    getString(R.string.daemon_started)
-                                } else {
-                                    getString(
-                                        R.string.daemon_start_failed,
-                                        launch?.exceptionOrNull()?.message
-                                            ?: getString(R.string.connect_endpoint_not_found),
-                                    )
-                                },
-                            )
-                        } else {
-                            finish(getString(R.string.pairing_failed, result.exceptionOrNull()?.message))
-                        }
-                    }
-            }
-            else -> {
-                NotificationManagerCompat.from(this).cancel(RESULT_NOTIFICATION_ID)
-                discoveryJob?.cancel()
-                if (submitJob?.isActive == true) {
-                    promote(getString(R.string.pairing_in_progress))
-                    return START_NOT_STICKY
-                }
-                promote(getString(R.string.waiting_for_pairing_code))
-                if (!hasLocalNetworkPermission()) {
-                    finish(getString(R.string.pairing_permission_required))
-                    return START_NOT_STICKY
-                }
-                discoveryJob =
-                    scope.launch {
-                        var lastPromptedEndpoint: ResolvedEndpoint? = null
-                        discovery.observe(AdbMdnsDiscovery.PAIRING_SERVICE).collect { event ->
-                            when (event) {
-                                is DiscoveryEvent.Endpoint -> {
-                                    val endpoint = event.endpoint
-                                    if (endpoint != null && endpoint != lastPromptedEndpoint) {
-                                        lastPromptedEndpoint = endpoint
-                                        showPairingNotification(endpoint)
-                                    } else if (endpoint == null && lastPromptedEndpoint != null) {
-                                        lastPromptedEndpoint = null
-                                        notifySafely(
-                                            FOREGROUND_NOTIFICATION_ID,
-                                            notification(
-                                                getString(R.string.waiting_for_pairing_code),
-                                                CHANNEL_STATUS,
-                                                true,
-                                            ),
-                                        )
-                                    }
-                                }
-                                DiscoveryEvent.PermissionDenied ->
-                                    finish(
-                                        getString(R.string.pairing_permission_required),
-                                    )
-                                is DiscoveryEvent.Failed -> finish(getString(R.string.pairing_endpoint_not_found))
-                            }
-                        }
-                    }
-            }
-        }
+        controller.start(
+            intent.action,
+            intent.getStringExtra(EXTRA_HOST).orEmpty(),
+            intent.getIntExtra(EXTRA_PORT, -1),
+            rawCode,
+        )
         return START_NOT_STICKY
     }
 
@@ -161,12 +137,6 @@ class WirelessPairingService : Service() {
         } catch (_: ForegroundServiceStartNotAllowedException) {
             notifySafely(FOREGROUND_NOTIFICATION_ID, notification)
         }
-    }
-
-    private fun finish(message: String) {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        notifySafely(RESULT_NOTIFICATION_ID, notification(message, CHANNEL_ALERT, false))
-        stopSelf()
     }
 
     private fun showPairingNotification(endpoint: ResolvedEndpoint) {
@@ -263,32 +233,21 @@ class WirelessPairingService : Service() {
 
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
-        nm.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_STATUS,
-                getString(R.string.pairing_channel),
-                NotificationManager.IMPORTANCE_LOW,
-            ),
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ALERT,
-                getString(R.string.pairing_alert_channel),
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                setSound(null, null)
-                setShowBadge(false)
-                setAllowBubbles(false)
-            },
-        )
+        obsoleteChannels.forEach(nm::deleteNotificationChannel)
+        channelSpecs.forEach { spec ->
+            nm.createNotificationChannel(
+                NotificationChannel(spec.id, getString(spec.name), spec.importance).apply {
+                    if (spec.silent) setSound(null, null)
+                    if (spec.id == CHANNEL_ALERT) {
+                        setShowBadge(false)
+                        setAllowBubbles(false)
+                    }
+                },
+            )
+        }
     }
 
-    override fun onTimeout(startId: Int) {
-        discoveryJob?.cancel()
-        submitJob?.cancel()
-        finish(getString(R.string.pairing_endpoint_not_found))
-    }
+    override fun onTimeout(startId: Int) = controller.onTimeout()
 
     override fun onDestroy() {
         scope.cancel()
@@ -310,6 +269,30 @@ class WirelessPairingService : Service() {
         internal const val FOREGROUND_NOTIFICATION_ID = 41
         internal const val RESULT_NOTIFICATION_ID = 42
 
+        internal val obsoleteChannels = listOf(LEGACY_CHANNEL_ID)
+        internal val channelSpecs =
+            listOf(
+                ChannelSpec(
+                    CHANNEL_STATUS,
+                    R.string.pairing_channel,
+                    NotificationManager.IMPORTANCE_LOW,
+                    silent = false,
+                ),
+                ChannelSpec(
+                    CHANNEL_ALERT,
+                    R.string.pairing_alert_channel,
+                    NotificationManager.IMPORTANCE_HIGH,
+                    silent = true,
+                ),
+            )
+
         internal fun sanitizePairingCode(rawCode: String): String = rawCode.filterNot(Char::isWhitespace)
     }
 }
+
+internal data class ChannelSpec(
+    val id: String,
+    val name: Int,
+    val importance: Int,
+    val silent: Boolean,
+)

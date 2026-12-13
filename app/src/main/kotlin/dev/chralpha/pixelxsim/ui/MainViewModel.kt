@@ -17,6 +17,7 @@ import dev.chralpha.pixelxsim.ipc.DaemonConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,11 +37,15 @@ data class DashboardState(
     val allPermissionsGranted: Boolean get() = localNetworkGranted && notificationGranted
 }
 
-class MainViewModel(
+class MainViewModel internal constructor(
     application: Application,
+    private val observeConnect: (() -> Flow<DiscoveryEvent>)?,
 ) : AndroidViewModel(application) {
-    private val discovery = AdbMdnsDiscovery(application)
-    private val activator = WirelessAdbActivator(application)
+    constructor(application: Application) : this(application, null)
+
+    private val discoveryDelegate = lazy { AdbMdnsDiscovery(application) }
+    private val discovery by discoveryDelegate
+    private val activator by lazy { WirelessAdbActivator(application) }
     private val mutableState = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = mutableState.asStateFlow()
     private var foreground = false
@@ -191,15 +196,13 @@ class MainViewModel(
         if (!foreground || !state.localNetworkGranted || state.connection !is DaemonConnectionState.Disconnected) {
             connectDiscoveryJob?.cancel()
             connectDiscoveryJob = null
-            if (!state.localNetworkGranted || state.connection !is DaemonConnectionState.Disconnected) {
-                mutableState.value = state.copy(endpoint = null)
-            }
+            mutableState.value = state.copy(endpoint = null)
             return
         }
         if (connectDiscoveryJob?.isActive == true) return
         connectDiscoveryJob =
             viewModelScope.launch {
-                discovery.observe(AdbMdnsDiscovery.CONNECT_SERVICE).collect { event ->
+                (observeConnect?.invoke() ?: discovery.observe(AdbMdnsDiscovery.CONNECT_SERVICE)).collect { event ->
                     when (event) {
                         is DiscoveryEvent.Endpoint ->
                             mutableState.value =
@@ -239,7 +242,6 @@ class MainViewModel(
 
     override fun onCleared() {
         connectDiscoveryJob?.cancel()
-        discovery.close()
-        super.onCleared()
+        if (discoveryDelegate.isInitialized()) discovery.close()
     }
 }
