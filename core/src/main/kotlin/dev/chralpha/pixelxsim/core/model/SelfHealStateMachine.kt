@@ -30,15 +30,18 @@ data class EvaluationResult(
 class SelfHealStateMachine(
     val configMaxRetries: Int = 3,
     val configRetryCooldownMs: Long = 30_000L,
+    val configExhaustedCooldownMs: Long = 600_000L,
     val kickDebounceTicks: Int = 2,
     val initialKickBackoffMs: Long = 30_000L,
     val maxKickBackoffMs: Long = 300_000L,
 ) {
+    private val lastAppliedIsDefaultData = mutableMapOf<Int, Boolean>()
     private val configFailures = mutableMapOf<Int, Int>()
     private val nextConfigRetryAtMs = mutableMapOf<Int, Long>()
     private var wasVpnBlockingUid1000 = false
     private var consecutiveDegradedTicks = 0
-    private var nextKickAllowedAtMs = 0L
+    var nextKickAllowedAtMs = 0L
+        private set
     private var currentKickBackoffMs = initialKickBackoffMs
 
     init {
@@ -61,17 +64,20 @@ class SelfHealStateMachine(
             return result(WatchdogHealth.IDLE)
         }
         for (sim in snapshot.subs) {
-            if (sim.missingCarrierConfigKeys.isEmpty()) {
+            val roleChanged = lastAppliedIsDefaultData[sim.subId]?.let { it != sim.isDefaultData } == true
+            if (sim.missingCarrierConfigKeys.isEmpty() && !roleChanged) {
                 configFailures.remove(sim.subId)
                 nextConfigRetryAtMs.remove(sim.subId)
-            } else if ((configFailures[sim.subId] ?: 0) < configMaxRetries &&
-                nowMs >= (nextConfigRetryAtMs[sim.subId] ?: 0L)
-            ) {
-                val required = CarrierConfigSpec.requiredBooleansForRole(sim.isDefaultData)
-                val overrides = required.filterKeys { it in sim.missingCarrierConfigKeys }
-                if (overrides.isNotEmpty()) actions += HealAction.ApplyCarrierConfig(sim.subId, overrides)
+            } else if (nowMs >= (nextConfigRetryAtMs[sim.subId] ?: 0L)) {
+                if ((configFailures[sim.subId] ?: 0) >= configMaxRetries) configFailures[sim.subId] = 0
+                actions +=
+                    HealAction.ApplyCarrierConfig(
+                        sim.subId,
+                        CarrierConfigSpec.requiredBooleansForRole(sim.isDefaultData),
+                    )
             }
         }
+
         for (sim in calling) {
             if (sim.autoDataSwitchEnabled == false || sim.crossSimEnabled == false) {
                 actions +=
@@ -95,7 +101,16 @@ class SelfHealStateMachine(
         val vpnJustUnblocked = wasVpnBlockingUid1000 && !vpnBlocking
         wasVpnBlockingUid1000 = vpnBlocking
         if (vpnBlocking) return result(WatchdogHealth.BLOCKED_BY_VPN)
-        val unhealthy = calling.filter { it.imsRegistered != true }.map { it.subId }
+        val unhealthy =
+            calling
+                .filter { sim ->
+                    sim.imsRegistered != true ||
+                        when (ImsTech.fromCode(sim.imsTechCode)) {
+                            ImsTech.WIFI, ImsTech.CROSS_SIM -> sim.iwlan?.epdgConnected == false
+                            ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G -> false
+                            ImsTech.UNKNOWN -> true
+                        }
+                }.map { it.subId }
         if (unhealthy.isEmpty()) {
             consecutiveDegradedTicks = 0
             currentKickBackoffMs = initialKickBackoffMs
@@ -112,14 +127,26 @@ class SelfHealStateMachine(
         subId: Int,
         success: Boolean,
         nowMs: Long,
+        isDefaultData: Boolean,
     ) {
         if (success) {
+            lastAppliedIsDefaultData[subId] = isDefaultData
             configFailures.remove(subId)
             nextConfigRetryAtMs.remove(subId)
         } else {
             configFailures[subId] = (configFailures[subId] ?: 0) + 1
-            nextConfigRetryAtMs[subId] = nowMs + configRetryCooldownMs
+            nextConfigRetryAtMs[subId] = nowMs +
+                if (configFailures.getValue(subId) >= configMaxRetries) {
+                    configExhaustedCooldownMs
+                } else {
+                    configRetryCooldownMs
+                }
         }
+    }
+
+    fun resetRetryBudgets() {
+        configFailures.clear()
+        nextConfigRetryAtMs.clear()
     }
 
     fun recordKickExecuted(nowMs: Long) {

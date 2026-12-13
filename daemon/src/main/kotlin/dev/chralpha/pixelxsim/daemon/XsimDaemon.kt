@@ -5,6 +5,8 @@ import android.os.Looper
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 
 object XsimDaemon {
+    internal fun listenForWakeup(publish: () -> Unit) = WakeupListener(onWakeup = publish)
+
     @JvmStatic fun main(args: Array<String>) {
         val options =
             args
@@ -15,8 +17,10 @@ object XsimDaemon {
         val pkg = options["--pkg"] ?: error("--pkg required")
         val user = options["--user"]?.toIntOrNull() ?: 0
         HiddenApiReflector.exemptHiddenApis()
-        Looper.prepareMainLooper()
-        val mainLooper = Looper.getMainLooper()
+        Looper.prepare()
+        val mainLooper = checkNotNull(Looper.myLooper())
+        val version = options["--version"]?.toIntOrNull() ?: 1
+        val startTimeMs = System.currentTimeMillis()
         val pidGuard =
             PidFileGuard
                 .acquire(XsimContracts.DAEMON_PID_FILE, android.os.Process.myPid(), { pid ->
@@ -39,17 +43,19 @@ object XsimDaemon {
                         HiddenApiReflector.getPackageUidCompat(pkg, user)
                     }.getOrDefault(0),
                 userId = user,
+                versionCode = version,
+                startTimeMs = startTimeMs,
                 onShutdown = { mainLooper.quitSafely() },
             )
         val binder =
             object : IXsimDaemon.Stub() {
-                override fun getVersionCode() = 1
+                override fun getVersionCode() = version
 
                 override fun getPid() = android.os.Process.myPid()
 
                 override fun getUid() = android.os.Process.myUid()
 
-                override fun getStartTimeMillis() = System.currentTimeMillis()
+                override fun getStartTimeMillis() = startTimeMs
 
                 override fun isWatchdogEnabled() = engine.isWatchdogEnabled(Binder.getCallingUid())
 
@@ -75,10 +81,17 @@ object XsimDaemon {
 
                 override fun shutdown() = engine.shutdown(Binder.getCallingUid())
             }
-        val wakeup = WakeupListener(onWakeup = { runCatching { engine.runFixAll(android.os.Process.SHELL_UID) } })
         val token = Binder()
-        val am = HiddenApiReflector.getService("activity", "android.app.IActivityManager")
-        BinderPublisher(pkg, user).publish(am, binder, token)
+        val publisher = BinderPublisher(pkg, user)
+        val publish = {
+            runCatching {
+                val am = HiddenApiReflector.getService("activity", "android.app.IActivityManager")
+                publisher.publish(am, binder, token)
+            }.onFailure { System.err.println("Binder publication failed: $it") }
+            Unit
+        }
+        val wakeup = listenForWakeup(publish)
+        publish()
         engine.startWatchdog()
         Runtime.getRuntime().addShutdownHook(
             Thread {

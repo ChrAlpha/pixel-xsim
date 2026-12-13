@@ -45,7 +45,7 @@ interface TelephonyBackend {
 
     fun resolvePackageForUid(uid: Int): String?
 
-    fun getGoogleVpnExclusionList(userId: Int): List<String>
+    fun getGoogleVpnExclusionList(userId: Int): Result<List<String>>
 
     fun setGoogleVpnExclusionList(
         userId: Int,
@@ -58,13 +58,10 @@ interface TelephonyBackend {
     )
 }
 
-class AndroidTelephonyBackend : TelephonyBackend {
+class AndroidTelephonyBackend(
+    private val service: (String, String) -> Any = HiddenApiReflector::getService,
+) : TelephonyBackend {
     private val uidPackages = ConcurrentHashMap<Int, String?>()
-
-    private fun service(
-        name: String,
-        type: String,
-    ) = HiddenApiReflector.getService(name, type)
 
     override fun getDefaultDataSubId(): Int =
         HiddenApiReflector.invokeCompat(
@@ -245,15 +242,17 @@ class AndroidTelephonyBackend : TelephonyBackend {
                 ?: "uid $uid"
         }
 
-    override fun getGoogleVpnExclusionList(userId: Int): List<String> =
+    override fun getGoogleVpnExclusionList(userId: Int): Result<List<String>> =
         runCatching {
-            HiddenApiReflector.invokeCompat(
-                service("vpn_management", "android.net.IVpnManager"),
-                "getAppExclusionList",
-                CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE,
-                userId,
-            ) as List<String>
-        }.getOrDefault(emptyList())
+            (
+                HiddenApiReflector.invokeCompat(
+                    service("vpn_management", "android.net.IVpnManager"),
+                    "getAppExclusionList",
+                    userId,
+                    CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE,
+                ) as List<*>
+            ).map { it as String }
+        }
 
     override fun setGoogleVpnExclusionList(
         userId: Int,
@@ -263,11 +262,10 @@ class AndroidTelephonyBackend : TelephonyBackend {
             HiddenApiReflector.invokeCompat(
                 service("vpn_management", "android.net.IVpnManager"),
                 "setAppExclusionList",
-                CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE,
                 userId,
+                CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE,
                 packages,
-            )
-            true
+            ) as Boolean
         }.getOrDefault(false)
 
     override fun overrideCarrierConfigDirect(

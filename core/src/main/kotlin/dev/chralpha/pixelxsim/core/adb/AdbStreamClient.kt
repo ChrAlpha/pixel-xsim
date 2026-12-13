@@ -24,6 +24,7 @@ class AdbStreamClient(
     private val sslContext: SSLContext,
     private val adbPublicKey: ByteArray,
     private val tokenSigner: (ByteArray) -> ByteArray,
+    private val requireTls: Boolean = true,
 ) : Closeable {
     private var socket: Socket? = null
     private var input: DataInputStream? = null
@@ -47,6 +48,9 @@ class AdbStreamClient(
             var tlsStarted = false
             while (true) {
                 val message = receive(deadline)
+                check(!requireTls || tlsStarted || message.command !in listOf(A_CNXN, A_AUTH)) {
+                    "ADB peer refused TLS upgrade"
+                }
                 when (message.command) {
                     A_CNXN -> {
                         connected = true

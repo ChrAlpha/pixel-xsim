@@ -40,7 +40,7 @@ class BinderPublisher(
                 binder.linkToDeath(IBinder.DeathRecipient {}, 0)
             }
         } finally {
-            HiddenApiReflector.removeContentProviderExternalCompat(am, authority, token, userId)
+            runCatching { HiddenApiReflector.removeContentProviderExternalCompat(am, authority, token, userId) }
         }
     }
 }

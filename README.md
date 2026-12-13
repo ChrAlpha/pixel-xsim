@@ -24,11 +24,11 @@ The repository uses mise to select the required build tools. From the project ro
 
 ```bash
 mise install
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+mise x -- ./gradlew :core:test :daemon:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
 Kotlin formatting can be checked with:
 
 ```bash
-mise x -- ktlint "app/src/**/*.kt"
+mise x -- ktlint "core/src/**/*.kt" "daemon/src/**/*.kt" "app/src/**/*.kt"
 ```

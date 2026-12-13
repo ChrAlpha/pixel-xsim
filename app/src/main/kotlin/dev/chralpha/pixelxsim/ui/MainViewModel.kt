@@ -42,7 +42,12 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             DaemonConnectionHolder.state.collect { connection ->
-                mutableState.value = mutableState.value.copy(connection = connection)
+                mutableState.value =
+                    if (connection is DaemonConnectionState.Disconnected) {
+                        mutableState.value.copy(connection = connection, snapshot = null, events = emptyList())
+                    } else {
+                        mutableState.value.copy(connection = connection)
+                    }
                 if (connection is DaemonConnectionState.Connected) refresh()
             }
         }
@@ -69,7 +74,9 @@ class MainViewModel(
                     StatusJsonCodec.decodeEvents(daemon.getRecentEventsJson()).takeLast(60).map {
                         "${it.timestampMs} ${it.op}${it.subId?.let { id -> " sub=$id" } ?: ""}: ${it.detail}"
                     }
-                mutableState.value = mutableState.value.copy(snapshot = snapshot, events = events)
+                if (connectedDaemon() === daemon) {
+                    mutableState.value = mutableState.value.copy(snapshot = snapshot, events = events)
+                }
             }
         }
     }
@@ -99,11 +106,9 @@ class MainViewModel(
         ""
     }
 
-    fun stopDaemon() =
-        daemonAction {
-            it.shutdown()
-            ""
-        }
+    fun stopDaemon() {
+        viewModelScope.launch { runAction { connectedDaemon()?.shutdown() } }
+    }
 
     fun startWireless(
         host: String = state.value.endpoint?.host ?: "",
@@ -176,7 +181,12 @@ class MainViewModel(
     }
 
     private fun daemonAction(action: (IXsimDaemon) -> String) {
-        viewModelScope.launch { runAction { action(connectedDaemon() ?: error("Daemon is disconnected")) } }
+        viewModelScope.launch {
+            runAction {
+                action(connectedDaemon() ?: error("Daemon is disconnected"))
+                refresh()
+            }
+        }
     }
 
     private fun connectedDaemon(): IXsimDaemon? =

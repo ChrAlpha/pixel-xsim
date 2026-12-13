@@ -25,6 +25,7 @@ class WirelessAdbActivator(
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+                require(isLocalDeviceHost(host)) { "Wireless ADB endpoint must be on this device" }
                 require(pairingCode.matches(Regex("\\d{6}"))) { "Pairing code must contain 6 digits" }
                 val keys = keyStore.loadOrCreate()
                 AdbPairingClient(
@@ -47,6 +48,7 @@ class WirelessAdbActivator(
         withContext(Dispatchers.IO) {
             runCatching {
                 val keys = keyStore.loadOrCreate()
+                require(isLocalDeviceHost(host)) { "Wireless ADB endpoint must be on this device" }
                 val packageName = context.packageName
                 val userId = android.os.Process.myUid() / 100_000
                 val versionCode =
@@ -74,6 +76,21 @@ class WirelessAdbActivator(
         }
 
     companion object {
+        fun isLocalDeviceHost(host: String): Boolean =
+            runCatching {
+                val addresses = java.net.InetAddress.getAllByName(host)
+                val local =
+                    java.net.NetworkInterface
+                        .getNetworkInterfaces()
+                        ?.toList()
+                        .orEmpty()
+                        .flatMap { it.inetAddresses.toList() }
+                addresses.isNotEmpty() &&
+                    addresses.all { address ->
+                        address.isLoopbackAddress || local.any { it.address.contentEquals(address.address) }
+                    }
+            }.getOrDefault(false)
+
         fun isEndpointReachable(
             host: String,
             port: Int,

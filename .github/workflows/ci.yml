@@ -51,9 +51,10 @@ jobs:
           TMPD=$(mktemp -d)
           trap 'rm -rf "$TMPD"' EXIT
           unzip -q "$APK" "classes*.dex" -d "$TMPD"
-          if unzip -l "$APK" | grep -q '\.so$'; then
-            unzip -q "$APK" "lib/arm64-v8a/*.so" -d "$TMPD" || true
-            for so in "$TMPD"/lib/arm64-v8a/*.so; do
+          unzip -Z1 "$APK" > "$TMPD/entries.txt"
+          if grep -q '\.so$' "$TMPD/entries.txt"; then
+            unzip -q "$APK" "lib/*/*.so" -d "$TMPD"
+            for so in "$TMPD"/lib/*/*.so; do
               [ -f "$so" ] || continue
               base=$(basename "$so")
               if [ "$base" != "libandroidx.graphics.path.so" ]; then
@@ -68,19 +69,22 @@ jobs:
               fi
             done
           fi
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 "$APK"
           # Verify critical manifest components and permissions via aapt2
           AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
           DEXDUMP="$ANDROID_HOME/build-tools/37.0.0/dexdump"
           BADGING=$("$AAPT2" dump badging "$APK")
-          echo "$BADGING" | grep -q "android.permission.ACCESS_LOCAL_NETWORK"
-          echo "$BADGING" | grep -q "android.permission.USE_LOOPBACK_INTERFACE"
+          grep -q "android.permission.ACCESS_LOCAL_NETWORK" <<< "$BADGING"
+          grep -q "android.permission.USE_LOOPBACK_INTERFACE" <<< "$BADGING"
           XMLTREE=$("$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml)
-          echo "$XMLTREE" | grep -q "XsimConfigBrokerInstrumentation"
-          echo "$XMLTREE" | grep -q "XsimBinderProvider"
-          echo "$XMLTREE" | grep -q "WirelessPairingService"
+          grep -q "XsimConfigBrokerInstrumentation" <<< "$XMLTREE"
+          grep -q "XsimBinderProvider" <<< "$XMLTREE"
+          grep -q "WirelessPairingService" <<< "$XMLTREE"
           # Verify XsimDaemon is packaged for app_process and compileOnly hidden-stubs are not leaked
-          "$DEXDUMP" -f "$TMPD"/classes*.dex | grep "Class descriptor" | grep -q "Ldev/chralpha/pixelxsim/daemon/XsimDaemon;"
-          if "$DEXDUMP" -f "$TMPD"/classes*.dex | grep "Class descriptor" | grep -q "Landroid/app/IInstrumentationWatcher"; then
+          "$DEXDUMP" -f "$TMPD"/classes*.dex > "$TMPD/dex-dump.txt"
+          grep "Class descriptor" "$TMPD/dex-dump.txt" > "$TMPD/dex-classes.txt"
+          grep -q "Ldev/chralpha/pixelxsim/daemon/XsimDaemon;" "$TMPD/dex-classes.txt"
+          if grep -q "Landroid/app/IInstrumentationWatcher" "$TMPD/dex-classes.txt"; then
             echo "ERROR: hidden-stubs class leaked into APK DEX"
             exit 1
           fi

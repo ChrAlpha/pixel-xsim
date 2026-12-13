@@ -67,7 +67,7 @@ object HiddenApiReflector {
                         compatible(it.parameterTypes, args)
                 }
                 ?: error("No compatible $methodName on ${target.javaClass.name}")
-        return invoke(method, target, args as Array<Any?>)
+        return invoke(method, target, args)
     }
 
     fun invokeFilled(
@@ -133,7 +133,10 @@ object HiddenApiReflector {
         authority: String,
         userId: Int,
         token: Any,
-    ): Any? = invokeCompat(am, "getContentProviderExternal", authority, userId, token)
+    ): Any? =
+        runCatching { invokeCompat(am, "getContentProviderExternal", authority, userId, token, authority) }
+            .recoverCatching { invokeCompat(am, "getContentProviderExternal", authority, userId, token) }
+            .getOrThrow()
 
     fun removeContentProviderExternalCompat(
         am: Any,
@@ -141,7 +144,9 @@ object HiddenApiReflector {
         token: Any,
         userId: Int,
     ) {
-        runCatching { invokeCompat(am, "removeContentProviderExternal", authority, token, userId) }
+        runCatching { invokeCompat(am, "removeContentProviderExternalAsUser", authority, token, userId) }
+            .recoverCatching { invokeCompat(am, "removeContentProviderExternal", authority, token) }
+            .getOrThrow()
     }
 
     fun callContentProviderCompat(
@@ -151,35 +156,40 @@ object HiddenApiReflector {
         method: String,
         arg: String?,
         extras: Bundle,
+        attribution: Any? = buildAttribution(callingPkg),
     ): Bundle? {
         val contentProvider =
             runCatching { provider.javaClass.getField("provider").get(provider) }.getOrNull() ?: provider
-        val attribution =
-            runCatching {
-                val builder =
-                    Class
-                        .forName("android.content.AttributionSource\$Builder")
-                        .getConstructor(Int::class.javaPrimitiveType)
-                        .newInstance(android.system.Os.getuid())
-                builder.javaClass.getMethod("setPackageName", String::class.java).invoke(builder, callingPkg)
-                builder.javaClass.getMethod("build").invoke(builder)
-            }.getOrNull()
         if (attribution != null) {
             runCatching {
                 return invokeCompat(
                     contentProvider,
                     "call",
-                    callingPkg,
+                    attribution,
                     authority,
                     method,
                     arg,
                     extras,
-                    attribution,
                 ) as? Bundle
             }
         }
-        return invokeCompat(contentProvider, "call", callingPkg, authority, method, arg, extras) as? Bundle
+        return runCatching {
+            invokeCompat(contentProvider, "call", callingPkg, null, authority, method, arg, extras) as? Bundle
+        }.recoverCatching {
+            invokeCompat(contentProvider, "call", callingPkg, authority, method, arg, extras) as? Bundle
+        }.getOrThrow()
     }
+
+    private fun buildAttribution(callingPkg: String): Any? =
+        runCatching {
+            val builder =
+                Class
+                    .forName("android.content.AttributionSource\$Builder")
+                    .getConstructor(Int::class.javaPrimitiveType)
+                    .newInstance(android.system.Os.getuid())
+            builder.javaClass.getMethod("setPackageName", String::class.java).invoke(builder, callingPkg)
+            builder.javaClass.getMethod("build").invoke(builder)
+        }.getOrNull()
 
     fun getPackageUidCompat(
         packageName: String,
@@ -219,14 +229,14 @@ object HiddenApiReflector {
 
     private fun box(type: Class<*>): Class<*> =
         when (type) {
-            java.lang.Boolean.TYPE -> java.lang.Boolean::class.java
-            java.lang.Integer.TYPE -> java.lang.Integer::class.java
-            java.lang.Long.TYPE -> java.lang.Long::class.java
-            java.lang.Float.TYPE -> java.lang.Float::class.java
-            java.lang.Double.TYPE -> java.lang.Double::class.java
-            java.lang.Short.TYPE -> java.lang.Short::class.java
-            java.lang.Byte.TYPE -> java.lang.Byte::class.java
-            java.lang.Character.TYPE -> java.lang.Character::class.java
+            Boolean::class.javaPrimitiveType -> Boolean::class.javaObjectType
+            Int::class.javaPrimitiveType -> Int::class.javaObjectType
+            Long::class.javaPrimitiveType -> Long::class.javaObjectType
+            Float::class.javaPrimitiveType -> Float::class.javaObjectType
+            Double::class.javaPrimitiveType -> Double::class.javaObjectType
+            Short::class.javaPrimitiveType -> Short::class.javaObjectType
+            Byte::class.javaPrimitiveType -> Byte::class.javaObjectType
+            Char::class.javaPrimitiveType -> Char::class.javaObjectType
             else -> type
         }
 

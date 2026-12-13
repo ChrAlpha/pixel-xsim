@@ -3,6 +3,8 @@ package dev.chralpha.pixelxsim.core
 import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealAction
+import dev.chralpha.pixelxsim.core.model.ImsTech
+import dev.chralpha.pixelxsim.core.model.IwlanSubState
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 import dev.chralpha.pixelxsim.core.model.SimStatus
 import dev.chralpha.pixelxsim.core.model.VpnNetworkInfo
@@ -13,8 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SelfHealStateMachineTest {
-    private val data = SimStatus(1, 0, "Data", true, imsRegistered = true)
-    private val calling = SimStatus(2, 1, "Calling", false, imsRegistered = true)
+    private val data = SimStatus(1, 0, "Data", true, imsRegistered = true, imsTechCode = 1)
+    private val calling = SimStatus(2, 1, "Calling", false, imsRegistered = true, imsTechCode = 1)
 
     private fun snapshot(vararg sims: SimStatus): DaemonSnapshot =
         DaemonSnapshot(0, 1, 100, 2000, 0, true, 1, subs = sims.toList())
@@ -54,16 +56,16 @@ class SelfHealStateMachineTest {
         repeat(3) { index ->
             val time = index * 30_000L
             assertEquals(
-                listOf(HealAction.ApplyCarrierConfig(1, mapOf(key to true))),
+                listOf(HealAction.ApplyCarrierConfig(1, CarrierConfigSpec.requiredBooleansForRole(true))),
                 machine.evaluate(drifted, time).actions,
             )
-            machine.recordConfigApplyResult(1, false, time)
+            machine.recordConfigApplyResult(1, false, time, true)
             assertTrue(machine.evaluate(drifted, time + 29_999).actions.isEmpty())
         }
         assertTrue(machine.evaluate(drifted, 90_000).actions.isEmpty())
-        machine.recordConfigApplyResult(1, true, 90_000)
+        machine.recordConfigApplyResult(1, true, 90_000, true)
         assertEquals(1, machine.evaluate(drifted, 90_000).actions.size)
-        repeat(3) { machine.recordConfigApplyResult(1, false, 100_000) }
+        repeat(3) { machine.recordConfigApplyResult(1, false, 100_000, true) }
         machine.evaluate(snapshot(data, calling), 100_000)
         assertEquals(1, machine.evaluate(drifted, 100_000).actions.size)
     }
@@ -79,7 +81,10 @@ class SelfHealStateMachineTest {
             )
         val actions = SelfHealStateMachine().evaluate(snapshot(data, drifted), 0).actions
         assertEquals(
-            listOf(HealAction.ApplyCarrierConfig(2, mapOf(key to true)), HealAction.EnableSwitches(2, true, true)),
+            listOf(
+                HealAction.ApplyCarrierConfig(2, CarrierConfigSpec.requiredBooleansForRole(false)),
+                HealAction.EnableSwitches(2, true, true),
+            ),
             actions,
         )
         assertTrue(SelfHealStateMachine().evaluate(snapshot(data, calling), 0).actions.isEmpty())
@@ -165,5 +170,73 @@ class SelfHealStateMachineTest {
         val result = SelfHealStateMachine().evaluate(unhealthy().copy(vpns = vpns, vpnByGoogleExcludesIwlan = true), 0)
         assertEquals(WatchdogHealth.BLOCKED_BY_VPN, result.health)
         assertTrue(result.actions.isEmpty())
+    }
+
+    @Test fun cappedConfigRetriesResumeAfterBoundedCooldown() {
+        val machine = SelfHealStateMachine()
+        val drifted = snapshot(data, calling.copy(missingCarrierConfigKeys = listOf("carrier_wfc_ims_available_bool")))
+        repeat(3) { index ->
+            val time = index * machine.configRetryCooldownMs
+            assertTrue(machine.evaluate(drifted, time).actions.single() is HealAction.ApplyCarrierConfig)
+            machine.recordConfigApplyResult(2, false, time, false)
+        }
+        val deadline = 2 * machine.configRetryCooldownMs + machine.configExhaustedCooldownMs
+        assertTrue(machine.evaluate(drifted, deadline - 1).actions.isEmpty())
+        assertTrue(machine.evaluate(drifted, deadline).actions.single() is HealAction.ApplyCarrierConfig)
+        machine.recordConfigApplyResult(2, true, deadline, false)
+        assertEquals(WatchdogHealth.HEALTHY, machine.evaluate(snapshot(data, calling), deadline + 1).health)
+    }
+
+    @Test fun imsHealthIncludesCellularAndUnknownIwlanButRejectsBrokenWifiTunnel() {
+        for (tech in ImsTech.entries) {
+            for (epdg in listOf(null, false, true)) {
+                val sim =
+                    calling.copy(
+                        imsTechCode = tech.code,
+                        iwlan =
+                            epdg?.let {
+                                dev.chralpha.pixelxsim.core.model
+                                    .IwlanSubState(2, false, it)
+                            },
+                    )
+                val healthy =
+                    when (tech) {
+                        ImsTech.UNKNOWN -> false
+                        ImsTech.WIFI, ImsTech.CROSS_SIM ->
+                            epdg !=
+                                false
+                        else -> true
+                    }
+                val result = SelfHealStateMachine(kickDebounceTicks = 1).evaluate(snapshot(data, sim), 0)
+                assertEquals(healthy, result.health == WatchdogHealth.HEALTHY)
+                assertEquals(!healthy, result.actions.any { it is HealAction.KickCrossSim })
+            }
+        }
+    }
+
+    @Test fun failedRoleReplacementRemainsPendingEvenWithoutMissingKeys() {
+        val machine = SelfHealStateMachine()
+        machine.recordConfigApplyResult(1, true, 0, true)
+        val swapped =
+            snapshot(
+                data.copy(isDefaultData = false),
+                calling.copy(isDefaultData = true),
+            ).copy(defaultDataSubId = 2)
+        assertEquals(
+            listOf(HealAction.ApplyCarrierConfig(1, CarrierConfigSpec.requiredBooleansForRole(false))),
+            machine.evaluate(swapped, 1).actions,
+        )
+        machine.recordConfigApplyResult(1, false, 1, false)
+        assertTrue(machine.evaluate(swapped, machine.configRetryCooldownMs).actions.isEmpty())
+        assertTrue(
+            machine
+                .evaluate(
+                    swapped,
+                    machine.configRetryCooldownMs + 1,
+                ).actions
+                .single() is HealAction.ApplyCarrierConfig,
+        )
+        machine.recordConfigApplyResult(1, true, machine.configRetryCooldownMs + 1, false)
+        assertTrue(machine.evaluate(swapped, machine.configRetryCooldownMs + 2).actions.isEmpty())
     }
 }

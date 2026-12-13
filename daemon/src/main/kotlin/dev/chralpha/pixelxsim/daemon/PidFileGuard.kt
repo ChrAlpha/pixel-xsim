@@ -37,6 +37,20 @@ class PidFileGuard private constructor(
                     Thread.sleep(50)
                 }
             }
+            if (previous != null && previous != currentPid &&
+                procCmdlineReader(previous)?.contains("XsimDaemon") == true
+            ) {
+                runCatching { signalSender(previous, 9) }
+                val deadline = System.nanoTime() + 1_000_000_000L
+                while (System.nanoTime() < deadline &&
+                    procCmdlineReader(previous)?.contains("XsimDaemon") == true
+                ) {
+                    Thread.sleep(50)
+                }
+                check(procCmdlineReader(previous)?.contains("XsimDaemon") != true) {
+                    "Previous XsimDaemon process $previous failed to exit"
+                }
+            }
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, "${file.name}.$currentPid.tmp")
             temp.writeText(currentPid.toString())

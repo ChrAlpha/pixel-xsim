@@ -24,6 +24,32 @@ import javax.crypto.Cipher
 import javax.net.ssl.SSLSocket
 
 class AdbClientAndPairingTest {
+    @Test(timeout = 10000)
+    fun plaintextConnectAndAuthAreRejectedByDefaultAndSocketIsClosed() {
+        for (command in listOf(AdbProtocol.A_CNXN, AdbProtocol.A_AUTH)) {
+            loopback(
+                serve = { socket ->
+                    val input = DataInputStream(socket.inputStream)
+                    AdbMessage.readFrom(input)
+                    write(socket, AdbMessage(command))
+                    assertEquals(-1, input.read())
+                },
+                client = { port ->
+                    AdbStreamClient(
+                        "localhost",
+                        port,
+                        TlsFixture.context,
+                        TlsFixture.publicKey,
+                        { error("must not sign") },
+                    ).use {
+                        val failure = assertThrows(IllegalStateException::class.java) { it.connect() }
+                        assertEquals("ADB peer refused TLS upgrade", failure.message)
+                    }
+                },
+            )
+        }
+    }
+
     @Test(timeout = 30000)
     fun pairingOverRealTls13() {
         val exporterBytes = ByteArray(64) { (it + 1).toByte() }
@@ -144,7 +170,7 @@ class AdbClientAndPairingTest {
                     serveShell(socket, 1)
                 },
                 client = { port ->
-                    newClient(port).use {
+                    newClient(port, requireTls = false).use {
                         it.connect()
                         assertEquals("ok\n", it.execShell("echo ok"))
                     }
@@ -215,7 +241,7 @@ class AdbClientAndPairingTest {
                         }
                     },
                     client = { port ->
-                        newClient(port).use {
+                        newClient(port, requireTls = false).use {
                             if (shell) it.connect()
                             val start = System.nanoTime()
                             assertThrows(java.net.SocketTimeoutException::class.java) {
@@ -245,7 +271,7 @@ class AdbClientAndPairingTest {
                 serveShell(socket, 1)
             },
             client = { port ->
-                newClient(port).use {
+                newClient(port, requireTls = false).use {
                     it.connect(1000, 2000)
                     assertEquals("ok\n", it.execShell("echo ok"))
                 }
@@ -278,10 +304,13 @@ class AdbClientAndPairingTest {
         assertEquals(42, close.arg1)
     }
 
-    private fun newClient(port: Int): AdbStreamClient =
-        AdbStreamClient("localhost", port, TlsFixture.context, TlsFixture.publicKey) {
+    private fun newClient(
+        port: Int,
+        requireTls: Boolean = true,
+    ): AdbStreamClient =
+        AdbStreamClient("localhost", port, TlsFixture.context, TlsFixture.publicKey, {
             AdbRsaSigner.signToken(TlsFixture.keyPair.private, it)
-        }
+        }, requireTls = requireTls)
 
     private fun write(
         socket: Socket,

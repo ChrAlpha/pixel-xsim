@@ -85,4 +85,18 @@ class DiagnosticsSummaryTest {
         assertFalse(epdg.healthy)
         assertEquals(1, epdg.problems.count { it == ProblemReason.EpdgTunnelDown })
     }
+
+    @Test fun cellularImsAndWifiWithoutIwlanDumpStayHealthy() {
+        for (tech in listOf(0, 3, 4)) {
+            val sim = snapshot().subs.last().copy(imsTechCode = tech, iwlan = IwlanSubState(2, false, false))
+            assertTrue(DiagnosticsSummary.evaluate(snapshot(calling = sim)).healthy)
+        }
+        for (tech in listOf(1, 2)) {
+            val sim = snapshot().subs.last().copy(imsTechCode = tech, iwlan = null)
+            assertTrue(DiagnosticsSummary.evaluate(snapshot(calling = sim)).healthy)
+        }
+        val unknown = snapshot().subs.last().copy(imsTechCode = -1, iwlan = null)
+        assertTrue(ProblemReason.ImsNotRegistered in DiagnosticsSummary.evaluate(snapshot(calling = unknown)).problems)
+        assertFalse(ProblemReason.EpdgTunnelDown in DiagnosticsSummary.evaluate(snapshot(calling = unknown)).problems)
+    }
 }

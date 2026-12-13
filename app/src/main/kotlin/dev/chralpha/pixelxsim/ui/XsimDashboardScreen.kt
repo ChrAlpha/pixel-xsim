@@ -126,7 +126,7 @@ fun DashboardScreen(
                             stringResource(R.string.version_mismatch, connected.versionCode, BuildConfig.VERSION_CODE),
                             color = MaterialTheme.colorScheme.error,
                         )
-                        Button(onClick = onStop) { Text(stringResource(R.string.restart_daemon)) }
+                        Button(onClick = onStop) { Text(stringResource(R.string.stop_daemon)) }
                     }
                     Button(
                         onClick = onFixAll,
@@ -189,14 +189,6 @@ fun DashboardScreen(
                     }) { Text(stringResource(R.string.copy_log)) }
                     OutlinedButton(onClick = onStop) { Text(stringResource(R.string.stop_daemon)) }
                 }
-            }
-        }
-        state.connection.let { connection ->
-            if (connection is DaemonConnectionState.Connected) {
-                OutlinedButton(
-                    onClick = onStop,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.stop_daemon)) }
             }
         }
         if (usbCommand.isNotEmpty() && state.connection !is DaemonConnectionState.Connected) {

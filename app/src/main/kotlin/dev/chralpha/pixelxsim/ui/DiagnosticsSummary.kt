@@ -52,9 +52,19 @@ object DiagnosticsSummary {
             if (sim.missingCarrierConfigKeys.isNotEmpty()) problems += ProblemReason.MissingCallingCarrierConfig
             if (sim.autoDataSwitchEnabled == false) problems += ProblemReason.AutoDataSwitchOff
             if (sim.crossSimEnabled == false) problems += ProblemReason.CrossSimOff
-            if (sim.iwlan?.networkConnected == false) problems += ProblemReason.IwlanNetworkDown
-            if (sim.iwlan?.epdgConnected == false) problems += ProblemReason.EpdgTunnelDown
-            if (sim.imsRegistered == false) problems += ProblemReason.ImsNotRegistered
+            val tech = ImsTech.fromCode(sim.imsTechCode)
+            val healthyIms =
+                sim.imsRegistered == true &&
+                    when (tech) {
+                        ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G -> true
+                        ImsTech.WIFI, ImsTech.CROSS_SIM -> sim.iwlan?.epdgConnected != false
+                        ImsTech.UNKNOWN -> false
+                    }
+            if (!healthyIms) {
+                if (sim.iwlan?.networkConnected == false) problems += ProblemReason.IwlanNetworkDown
+                if (sim.iwlan?.epdgConnected == false) problems += ProblemReason.EpdgTunnelDown
+                if (sim.imsRegistered != true || tech == ImsTech.UNKNOWN) problems += ProblemReason.ImsNotRegistered
+            }
         }
         val covering = snapshot.vpns.filter { it.coversUid1000 }
         if (covering.any { it.ownerPackage == CarrierConfigSpec.VPN_BY_GOOGLE_PACKAGE } &&

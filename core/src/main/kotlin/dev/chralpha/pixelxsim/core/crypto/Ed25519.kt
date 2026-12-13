@@ -4,10 +4,11 @@ import java.math.BigInteger
 
 /** Edwards25519 arithmetic for SPAKE2. BigInteger operations are variable-time. */
 object Ed25519 {
+    private val TWO = BigInteger.valueOf(2)
     val P: BigInteger = BigInteger.ONE.shiftLeft(255) - BigInteger.valueOf(19)
     val L: BigInteger = BigInteger.ONE.shiftLeft(252) + BigInteger("27742317777372353535851937790883648493")
     val D: BigInteger = (-BigInteger.valueOf(121665) * BigInteger.valueOf(121666).modInverse(P)).mod(P)
-    private val sqrtMinusOne = BigInteger.TWO.modPow((P - BigInteger.ONE) / BigInteger.valueOf(4), P)
+    private val sqrtMinusOne = TWO.modPow((P - BigInteger.ONE) / BigInteger.valueOf(4), P)
 
     class Point internal constructor(
         internal val x: BigInteger,
@@ -76,8 +77,8 @@ object Ed25519 {
     ): Point {
         val aa = ((a.y - a.x) * (b.y - b.x)).mod(P)
         val bb = ((a.y + a.x) * (b.y + b.x)).mod(P)
-        val cc = (BigInteger.TWO * D * a.t * b.t).mod(P)
-        val dd = (BigInteger.TWO * a.z * b.z).mod(P)
+        val cc = (TWO * D * a.t * b.t).mod(P)
+        val dd = (TWO * a.z * b.z).mod(P)
         val e = bb - aa
         val f = dd - cc
         val g = dd + cc

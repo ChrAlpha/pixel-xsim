@@ -5,7 +5,6 @@ import dev.chralpha.pixelxsim.core.model.CarrierConfigSpec
 import dev.chralpha.pixelxsim.core.model.DaemonSnapshot
 import dev.chralpha.pixelxsim.core.model.HealAction
 import dev.chralpha.pixelxsim.core.model.HealEvent
-import dev.chralpha.pixelxsim.core.model.IwlanSubState
 import dev.chralpha.pixelxsim.core.model.SelfHealStateMachine
 import dev.chralpha.pixelxsim.core.model.SimStatus
 import dev.chralpha.pixelxsim.core.model.StatusJsonCodec
@@ -22,6 +21,8 @@ class XsimDaemonEngine(
     private val nowMsFn: () -> Long = System::currentTimeMillis,
     private val expectedAppUid: Int,
     private val userId: Int = 0,
+    private val versionCode: Int = 1,
+    private val startTimeMs: Long = nowMsFn(),
     private val uidAuthorizer: (Int) -> Boolean = { it == expectedAppUid || it == Process.SHELL_UID || it == 0 },
     private val onShutdown: () -> Unit = {},
 ) {
@@ -33,6 +34,9 @@ class XsimDaemonEngine(
 
     @Volatile private var health = WatchdogHealth.IDLE
     private var watchdog: Thread? = null
+    private var consecutiveDegradedTicks = 0
+    private var nextKickAllowedAtMs = 0L
+    private var totalRecoveries = 0
 
     private fun auth(uid: Int) {
         if (!uidAuthorizer(uid)) throw SecurityException("Unauthorized daemon caller")
@@ -95,35 +99,40 @@ class XsimDaemonEngine(
             subs.map { sim ->
                 sim.copy(
                     iwlan =
-                        iwlan[sim.subId] ?: IwlanSubState(sim.subId, false, false),
+                        iwlan[sim.subId],
                 )
             }
         val exclusions = backend.getGoogleVpnExclusionList(userId)
         return DaemonSnapshot(
             nowMsFn(),
-            1,
+            versionCode,
             Process.myPid(),
             Process.myUid(),
-            0L,
+            startTimeMs,
             watchdogEnabled,
             defaultId,
             connectivity.defaultNetwork,
             subsWithIwlan,
             connectivity.vpns,
-            CarrierConfigSpec.IWLAN_PACKAGE in exclusions,
-            exclusions,
+            exclusions.getOrNull()?.let { CarrierConfigSpec.IWLAN_PACKAGE in it },
+            exclusions.getOrDefault(emptyList()),
+            vpnExclusionError = exclusions.exceptionOrNull()?.message,
+            consecutiveDegradedTicks = consecutiveDegradedTicks,
+            nextKickAllowedAtMs = nextKickAllowedAtMs,
+            totalRecoveries = totalRecoveries,
             watchdogHealth = health,
         )
     }
 
     fun getStatusJson(uid: Int): String {
         auth(uid)
-        return StatusJsonCodec.encodeSnapshot(snapshot())
+        return synchronized(lock) { StatusJsonCodec.encodeSnapshot(snapshot()) }
     }
 
     fun runFixAll(uid: Int): String {
         auth(uid)
         synchronized(lock) {
+            stateMachine.resetRetryBudgets()
             tick()
             return getRecentEventsJson(uid)
         }
@@ -132,7 +141,11 @@ class XsimDaemonEngine(
     fun runKickIwlan(uid: Int): String {
         auth(uid)
         synchronized(lock) {
-            kick(backend.getActiveSubs().map { it.subId })
+            val defaultDataSubId = backend.getDefaultDataSubId()
+            val ids = backend.getActiveSubs().map { it.subId }.filter { it != defaultDataSubId }
+            runCatching { kick(ids) }.onFailure {
+                event("kick_cross_sim", detail = ids.joinToString(), ok = false, error = it.message)
+            }
             return getRecentEventsJson(uid)
         }
     }
@@ -143,7 +156,12 @@ class XsimDaemonEngine(
     ): String {
         auth(uid)
         synchronized(lock) {
-            val current = backend.getGoogleVpnExclusionList(userId).toMutableSet()
+            val result = backend.getGoogleVpnExclusionList(userId)
+            if (result.isFailure) {
+                event("vpn_exclusion", ok = false, error = result.exceptionOrNull()?.message)
+                return getRecentEventsJson(uid)
+            }
+            val current = result.getOrThrow().toMutableSet()
             if (excluded) {
                 current +=
                     CarrierConfigSpec.IWLAN_PACKAGE
@@ -181,6 +199,8 @@ class XsimDaemonEngine(
         val snap = snapshot()
         val evaluation = stateMachine.evaluate(snap, nowMsFn())
         health = evaluation.health
+        consecutiveDegradedTicks = evaluation.consecutiveDegradedTicks
+        nextKickAllowedAtMs = evaluation.nextKickAllowedAtMs
         evaluation.actions.forEach { action ->
             when (action) {
                 is HealAction.ApplyCarrierConfig -> {
@@ -192,7 +212,13 @@ class XsimDaemonEngine(
                             live[k] !=
                                 v
                         }
-                    ; stateMachine.recordConfigApplyResult(action.subId, success && !stuck, nowMsFn())
+                    stateMachine.recordConfigApplyResult(
+                        action.subId,
+                        success && !stuck,
+                        nowMsFn(),
+                        snap.subs.first { it.subId == action.subId }.isDefaultData,
+                    )
+                    if (success && !stuck) totalRecoveries++
                     event(
                         "carrier_config",
                         action.subId,
@@ -205,29 +231,51 @@ class XsimDaemonEngine(
                         if (action.enableAutoDataSwitch) backend.setAutoDataSwitchEnabled(action.subId, true)
                         if (action.enableCrossSim) backend.setCrossSimCallingEnabled(action.subId, true)
                     }.onSuccess {
+                        totalRecoveries++
                         event("enable_switches", action.subId)
                     }.onFailure { event("enable_switches", action.subId, ok = false, error = it.message) }
                 HealAction.ExcludeIwlanFromGoogleVpn -> {
-                    val list = backend.getGoogleVpnExclusionList(userId).toMutableSet()
-                    list +=
-                        CarrierConfigSpec.IWLAN_PACKAGE
-                    backend.setGoogleVpnExclusionList(userId, list.toList())
-                    sleepFn(1000)
-                    kick(backend.getActiveSubs().map { it.subId })
+                    val result = backend.getGoogleVpnExclusionList(userId)
+                    val ok =
+                        result.fold(
+                            onSuccess = { current ->
+                                backend.setGoogleVpnExclusionList(
+                                    userId,
+                                    (current + CarrierConfigSpec.IWLAN_PACKAGE).distinct(),
+                                )
+                            },
+                            onFailure = { false },
+                        )
+                    if (ok) totalRecoveries++
+                    event("vpn_exclusion", ok = ok, error = result.exceptionOrNull()?.message)
                 }
-                is HealAction.KickCrossSim -> kick(action.subIds)
+                is HealAction.KickCrossSim ->
+                    runCatching { kick(action.subIds) }.onFailure {
+                        event("kick_cross_sim", detail = action.subIds.joinToString(), ok = false, error = it.message)
+                    }
             }
         }
     }
 
     private fun kick(ids: List<Int>) {
+        if (ids.isEmpty()) return
+        var primaryError: Throwable? = null
         try {
             ids.forEach { backend.setCrossSimCallingEnabled(it, false) }
             sleepFn(2000)
+        } catch (error: Throwable) {
+            primaryError = error
+            throw error
         } finally {
-            ids.forEach { runCatching { backend.setCrossSimCallingEnabled(it, true) } }
+            val restored = ids.map { runCatching { backend.setCrossSimCallingEnabled(it, true) } }
+            val restoreFailure = restored.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (restoreFailure != null) {
+                if (primaryError != null) primaryError.addSuppressed(restoreFailure) else throw restoreFailure
+            }
         }
         stateMachine.recordKickExecuted(nowMsFn())
+        nextKickAllowedAtMs = stateMachine.nextKickAllowedAtMs
+        totalRecoveries++
         event("kick_cross_sim", detail = ids.joinToString())
     }
 
