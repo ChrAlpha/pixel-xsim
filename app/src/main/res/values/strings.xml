@@ -72,7 +72,8 @@
   <string name="pairing_alert_channel">Wireless Debugging pairing prompts and results</string>
   <string name="watchdog_scope">Automatic repair starts off. Your choice persists across daemon restarts. It can change carrier settings, calling switches and the Google VPN exclusion for iwlan.</string>
   <string name="unassigned">Unassigned</string>
-  <string name="pair_required">Repairs are paused. Confirm the SIM for backup calling with the default data SIM below. To swap roles, change the default data SIM in Settings. If automatic repair is on, it resumes when you confirm.</string>
+  <string name="legacy_daemon">This daemon predates SIM confirmation and may still change settings. Stop it and start the new daemon.</string>
+  <string name="pair_required">Choose the SIM that needs backup calling. To swap roles, change the default data SIM in Settings. After a SIM change, confirm the pair and turn automatic repair back on if needed.</string>
   <string name="default_data">Default data SIM · %1$s</string>
   <string name="confirm_calling">Confirm %1$s for backup calling</string>
   <string name="network_settings">Open network settings</string>

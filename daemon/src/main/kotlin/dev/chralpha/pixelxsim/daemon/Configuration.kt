@@ -11,6 +11,7 @@ internal class Configuration(
     private val backend: TelephonyBackend,
     private val user: Int,
     private val store: ControlStore,
+    private val onPairChanged: () -> Unit,
 ) {
     var state = ControlState.decode(store.load())
         private set
@@ -18,6 +19,7 @@ internal class Configuration(
     fun save(next: ControlState) {
         if (next == state) return
         store.save(next.encode())
+        if (state.pair != next.pair) onPairChanged()
         state = next
     }
 
@@ -25,8 +27,11 @@ internal class Configuration(
         data: Int,
         calling: Int,
     ) {
-        val active = backend.getActiveSubs().map { it.subId }.toSet()
-        require(data == backend.getDefaultDataSubId() && data in active && calling in active && data != calling) {
+        val defaultData = backend.getDefaultDataSubId()
+        val subs = backend.getActiveSubs()
+        validate(defaultData, subs)
+        val active = subs.map { it.subId }.toSet()
+        require(data == defaultData && data in active && calling in active && data != calling) {
             "Select the system data SIM and a different active calling SIM"
         }
         require(state.roles[data] != false && state.roles[calling] != true) {
@@ -44,6 +49,15 @@ internal class Configuration(
         if (pair.data == data && pair.active == subs.map { it.subId }.toSet()) return pair
         save(state.copy(pair = null, automatic = false))
         return null
+    }
+
+    fun requireActive(
+        id: Int,
+        removed: Boolean = false,
+    ) {
+        val subs = backend.getActiveSubs()
+        if (!removed) validate(subs = subs)
+        check(subs.any { it.subId == id }) { "SIM inactive, retry when available" }
     }
 
     fun requirePair() = checkNotNull(validate()) { "Confirm the active SIM pair first" }
@@ -110,9 +124,7 @@ internal class Configuration(
         entry: Change,
         removed: Boolean = false,
     ): String {
-        if (entry.subId != null) {
-            check(backend.getActiveSubs().any { it.subId == entry.subId }) { "SIM inactive, retry when available" }
-        }
+        entry.subId?.let { requireActive(it, removed) }
         val original = entry.original
         val current = read(entry.setting, entry.subId)
         if (current != original) {

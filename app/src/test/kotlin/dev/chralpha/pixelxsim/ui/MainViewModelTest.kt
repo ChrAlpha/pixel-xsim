@@ -203,8 +203,22 @@ class MainViewModelTest {
             assertFalse(daemon.stopping)
         }
 
+    @Test
+    fun sameVersionLegacyDaemonOnlyOffersStop() =
+        dashboardTest {
+            val daemon = RecoveryDaemon()
+            daemon.snapshot = daemon.snapshot.copy(supportsRecovery = false, watchdogEnabled = true)
+            connections.value = DaemonConnectionState.Connected(daemon, 1, 2000, 1, 0)
+            runCurrent()
+            assertTrue(model.state.value.legacyDaemon)
+            assertNull(model.state.value.snapshot)
+            model.stopDaemon()
+            runCurrent()
+            assertTrue(daemon.stopping)
+        }
+
     private class RecoveryDaemon : IXsimDaemon.Default() {
-        var snapshot = DaemonSnapshot(0, 1, 1, 2000, 0, false, 1)
+        var snapshot = DaemonSnapshot(0, 1, 1, 2000, 0, false, 1, supportsRecovery = true)
         val skipped = HealEvent(0, "restore", 1, "Unknown baseline", false)
         var stopping = false
         var reset: Int? = null

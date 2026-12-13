@@ -149,7 +149,10 @@ fun DashboardScreen(
                         )
                         banner.problems.forEach { Text("• ${problemText(it)}") }
                     }
-                    if (connected.versionCode != BuildConfig.VERSION_CODE) {
+                    if (state.legacyDaemon) {
+                        Text(stringResource(R.string.legacy_daemon), color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onStop) { Text(stringResource(R.string.stop_daemon)) }
+                    } else if (connected.versionCode != BuildConfig.VERSION_CODE) {
                         Text(
                             stringResource(R.string.version_mismatch, connected.versionCode, BuildConfig.VERSION_CODE),
                             color = MaterialTheme.colorScheme.error,

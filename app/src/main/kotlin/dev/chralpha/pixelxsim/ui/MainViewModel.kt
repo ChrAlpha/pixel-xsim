@@ -36,6 +36,7 @@ data class RecoveryResult(
 )
 
 data class DashboardState(
+    val legacyDaemon: Boolean = false,
     val recovery: RecoveryResult? = null,
     val uninstallReady: Boolean = false,
     val connection: DaemonConnectionState = DaemonConnectionState.Disconnected,
@@ -76,6 +77,7 @@ class MainViewModel internal constructor(
                         mutableState.value.copy(
                             connection = connection,
                             snapshot = null,
+                            legacyDaemon = false,
                             recovery = null,
                             uninstallReady = false,
                         )
@@ -106,9 +108,19 @@ class MainViewModel internal constructor(
             runAction(clearError = clearError) {
                 val daemon = connectedDaemon() ?: return@runAction
                 val snapshot = StatusJsonCodec.decodeSnapshot(daemon.getStatusJson())
+                if (!snapshot.supportsRecovery) {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (connectedDaemon() === daemon) {
+                            mutableState.value = mutableState.value.copy(legacyDaemon = true, snapshot = null)
+                        }
+                    }
+                    return@runAction
+                }
                 val events =
                     StatusJsonCodec.decodeEvents(daemon.getRecentEventsJson()).takeLast(60).map {
-                        "${it.timestampMs} ${it.op}${it.subId?.let { id -> " sub=$id" } ?: ""}: ${it.detail}"
+                        val target = it.subId?.let { id -> " sub=$id" }.orEmpty()
+                        val detail = if (it.ok) it.detail else it.error ?: "Failed: ${it.detail}"
+                        "${it.timestampMs} ${it.op}$target: $detail"
                     }
                 withContext(Dispatchers.Main.immediate) {
                     if (connectedDaemon() === daemon) {

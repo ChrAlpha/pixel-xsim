@@ -85,6 +85,7 @@ data class DaemonSnapshot(
     val consecutiveDegradedTicks: Int = 0,
     val nextKickAllowedAtMs: Long = 0L,
     val totalRecoveries: Int = 0,
+    val supportsRecovery: Boolean = false,
     val confirmedCallingSubId: Int? = null,
     val managedCarrierRoles: Map<Int, Boolean> = emptyMap(),
     val error: String? = null,

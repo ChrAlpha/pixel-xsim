@@ -31,7 +31,7 @@ class XsimDaemonEngineTest {
             overrides: Map<String, Boolean>,
         ) = runCatching { overrideCarrierConfigDirect(subId, overrides) }
 
-        override fun clearCarrierConfig(subId: Int) = runCatching { overrideCarrierConfigDirect(subId, null) }
+        var failClear = false
 
         val switches = mutableMapOf<Int, Boolean>()
         val switchCalls = mutableListOf<Pair<Int, Boolean>>()
@@ -108,6 +108,7 @@ class XsimDaemonEngineTest {
             subId: Int,
             overrides: Map<String, Boolean>?,
         ) {
+            if (overrides == null) check(!failClear) { "clear failed" }
             if (overrides == null) config.remove(subId) else config[subId] = config[subId].orEmpty() + overrides
         }
     }
@@ -217,6 +218,10 @@ class XsimDaemonEngineTest {
         assertTrue(runCatching { restarted.runFixAll(20000) }.isFailure)
         assertTrue(runCatching { restarted.confirmPair(20000, 2, 1) }.isFailure)
         assertEquals(required, backend.config[2])
+        backend.failClear = true
+        assertTrue(!StatusJsonCodec.decodeEvents(restarted.resetCarrierConfig(20000, 1)).single().ok)
+        assertEquals(true, StatusJsonCodec.decodeSnapshot(restarted.getStatusJson(20000)).managedCarrierRoles[1])
+        backend.failClear = false
         for (id in 1..2) {
             assertTrue(StatusJsonCodec.decodeEvents(restarted.resetCarrierConfig(20000, id)).single().ok)
         }
@@ -263,6 +268,60 @@ class XsimDaemonEngineTest {
         backend.subs = active
         assertTrue(StatusJsonCodec.decodeEvents(engine.restoreChanges(20000)).all { it.ok })
         assertEquals(false, backend.switches[2])
+    }
+
+    @Test fun unverifiedVpnWriteSurvivesRestoreAndDirectRemoval() {
+        val backend = Fake()
+        val first = engine(backend)
+        backend.failExclusionReadAt = 3
+        first.setIwlanVpnExcluded(20000, true)
+        backend.failExclusionReadAt = Int.MAX_VALUE
+        val restarted = engine(backend, false)
+        val result = StatusJsonCodec.decodeEvents(restarted.restoreChanges(20000)).single()
+        assertEquals("Skipped an unverified change", result.error)
+        backend.uid = -1
+        repeat(2) { restarted.poll() }
+        assertEquals(listOf(CarrierConfigSpec.IWLAN_PACKAGE), backend.exclusions.getOrThrow())
+    }
+
+    @Test fun invalidationSurvivesRoundTripsEvenInManualMode() {
+        for (observation in 0..4) {
+            val backend = Fake()
+            val first = engine(backend)
+            val active = backend.subs
+            if (observation == 0) backend.defaultId = 2 else backend.subs = active.take(1)
+            when (observation) {
+                0, 1 -> first.poll()
+                2 -> assertTrue(runCatching { first.confirmPair(20000, 1, 2) }.isFailure)
+                3 -> first.restoreChanges(20000)
+                4 -> first.resetCarrierConfig(20000, 1)
+            }
+            backend.subs = active
+            backend.defaultId = 1
+            val restarted = engine(backend, false)
+            assertTrue(runCatching { restarted.setWatchdogEnabled(20000, true) }.isFailure)
+        }
+    }
+
+    @Test fun newPairStartsWithFreshHealthAndKickHistory() {
+        for (vpn in listOf(false, true)) {
+            val backend = Fake()
+            val engine = engine(backend)
+            if (vpn) backend.connectivity = googleDump
+            engine.runFixAll(20000)
+            backend.subs = backend.subs.take(1) + SubMeta(3, 1, "new")
+            backend.connectivity = ""
+            engine.confirmPair(20000, 1, 3)
+            val snapshot = StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000))
+            assertEquals(0, snapshot.consecutiveDegradedTicks)
+            assertEquals(WatchdogHealth.IDLE, snapshot.watchdogHealth)
+            engine.runFixAll(20000)
+            assertTrue(backend.switchCalls.none { it == 3 to false })
+            engine.runKickIwlan(20000)
+            backend.subs = backend.subs.take(1) + SubMeta(2, 1, "old")
+            engine.confirmPair(20000, 1, 2)
+            assertEquals(0L, StatusJsonCodec.decodeSnapshot(engine.getStatusJson(20000)).nextKickAllowedAtMs)
+        }
     }
 
     @Test fun removalRestoresKnownSettingsButTransientUpdateDoesNot() {

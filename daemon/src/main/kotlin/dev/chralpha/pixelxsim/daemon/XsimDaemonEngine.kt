@@ -33,7 +33,13 @@ class XsimDaemonEngine(
     private val events = ArrayDeque<HealEvent>()
     private val running = AtomicBoolean(false)
 
-    private val config = Configuration(backend, userId, store)
+    private val config =
+        Configuration(backend, userId, store) {
+            stateMachine.resetPair()
+            health = WatchdogHealth.IDLE
+            consecutiveDegradedTicks = 0
+            nextKickAllowedAtMs = 0
+        }
     private val watchdogEnabled get() = config.state.automatic
 
     @Volatile private var health = WatchdogHealth.IDLE
@@ -74,6 +80,7 @@ class XsimDaemonEngine(
     fun restoreChanges(uid: Int): String =
         synchronized(lock) {
             setWatchdogEnabled(uid, false)
+            config.validate()
             val results = mutableListOf<HealEvent>()
             for (entry in config.state.changes) {
                 results += outcome("restore_${entry.setting}", entry.subId) { config.restore(entry) }
@@ -101,8 +108,9 @@ class XsimDaemonEngine(
             setWatchdogEnabled(uid, false)
             val result =
                 outcome("reset_carrier", subId) {
-                    check(backend.getActiveSubs().any { it.subId == subId }) { "SIM inactive" }
-                    broker.clearCarrierConfig(subId).getOrThrow()
+                    config.requireActive(subId)
+                    // CarrierConfigManager can swallow RemoteException. Require a direct loader acknowledgement.
+                    backend.overrideCarrierConfigDirect(subId, null)
                     sleepFn(1500)
                     val keys =
                         CarrierConfigSpec.DATA_SIM_REQUIRED_BOOLEANS.keys +
@@ -194,6 +202,7 @@ class XsimDaemonEngine(
             nextKickAllowedAtMs = nextKickAllowedAtMs,
             totalRecoveries = totalRecoveries,
             watchdogHealth = if (pair == null) WatchdogHealth.IDLE else health,
+            supportsRecovery = true,
             confirmedCallingSubId = pair?.calling,
             managedCarrierRoles = config.state.roles,
         )
@@ -352,7 +361,7 @@ class XsimDaemonEngine(
             val uid = packageUid()
             if (uid == expectedAppUid) {
                 missing = false
-                if (watchdogEnabled && config.validate() != null) tick()
+                if (config.state.pair != null && config.validate() != null && watchdogEnabled) tick()
             } else if (missing || uid >= 0) {
                 if (uid < 0) {
                     for (entry in config.state.changes) runCatching { config.restore(entry, removed = true) }

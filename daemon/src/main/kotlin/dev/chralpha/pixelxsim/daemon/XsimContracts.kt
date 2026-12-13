@@ -14,7 +14,6 @@ object XsimContracts {
     const val BROKER_INSTRUMENTATION_CLASS =
         "dev.chralpha.pixelxsim.broker.XsimConfigBrokerInstrumentation"
     const val BROKER_ARG_SUB_ID = "xsim_sub_id"
-    const val BROKER_ARG_CLEAR = "xsim_clear"
     const val BROKER_ARG_PERSISTENT = "xsim_persistent"
     const val BROKER_RESULT_ERROR = "xsim_error"
     const val INSTR_FLAG_NO_RESTART = 8

@@ -146,6 +146,15 @@ class SelfHealStateMachine(
         }
     }
 
+    fun resetPair() {
+        resetRetryBudgets()
+        lastAppliedIsDefaultData.clear()
+        wasVpnBlockingUid1000 = false
+        consecutiveDegradedTicks = 0
+        nextKickAllowedAtMs = 0
+        currentKickBackoffMs = initialKickBackoffMs
+    }
+
     fun resetRetryBudgets() {
         configFailures.clear()
         nextConfigRetryAtMs.clear()

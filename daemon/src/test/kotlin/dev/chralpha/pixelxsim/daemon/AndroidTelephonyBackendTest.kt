@@ -28,11 +28,6 @@ class AndroidTelephonyBackendTest {
         assertEquals(listOf(42, null, false), loader.args)
     }
 
-    @Test fun applyOnlyBrokerCannotResetOverrides() {
-        val broker = ConfigBroker { _, _ -> Result.success(Unit) }
-        assertTrue(broker.clearCarrierConfig(42).isFailure)
-    }
-
     class VpnManager {
         var args: List<Any>? = null
         var readFails = false
