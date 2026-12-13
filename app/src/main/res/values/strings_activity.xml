@@ -1,0 +1,73 @@
+<resources>
+  <!-- Top app bar -->
+  <string name="activity_more">More options</string>
+  <string name="activity_copy_log">Copy log</string>
+  <string name="activity_share_log">Share log</string>
+  <string name="activity_log_subject">Pixel XSIM activity log</string>
+
+  <!-- Time window -->
+  <string name="activity_window_6h">6 h</string>
+  <string name="activity_window_24h">24 h</string>
+  <string name="activity_window_all">All</string>
+  <string name="activity_window_6h_description">Last 6 hours</string>
+  <string name="activity_window_24h_description">Last 24 hours</string>
+  <string name="activity_window_all_description">Since the daemon started</string>
+
+  <!-- Summary -->
+  <string name="activity_summary_title">Backup calling</string>
+  <string name="activity_availability_6h">Ready in the last 6 hours</string>
+  <string name="activity_availability_24h">Ready in the last 24 hours</string>
+  <string name="activity_availability_since_start">Ready since the daemon started %1$s ago</string>
+  <string name="activity_availability_none">No confirmed SIM pair in this period, so there is nothing to measure</string>
+  <string name="activity_stat_interruptions">Interruptions</string>
+  <string name="activity_stat_recovery">Average recovery</string>
+  <string name="activity_stat_last">Last interruption</string>
+  <string name="activity_stat_none">None</string>
+
+  <!-- Timeline -->
+  <string name="activity_timeline_title">Timeline</string>
+  <string name="activity_lane_backup_calling">Backup calling</string>
+  <string name="activity_lane_call_path">Call path</string>
+  <string name="activity_lane_epdg">Carrier tunnel</string>
+  <string name="activity_lane_roaming">Data roaming</string>
+  <string name="activity_lane_vpn">VPN</string>
+  <string name="activity_lane_auto_repair">Automatic repair</string>
+  <string name="activity_lane_description">%1$s: %2$s now. %3$s</string>
+  <string name="activity_lane_share">%1$s for %2$s</string>
+  <string name="activity_state_ready">Ready</string>
+  <string name="activity_state_not_ready">Not ready</string>
+  <string name="activity_state_no_pair">No confirmed SIM pair</string>
+  <string name="activity_state_connected">Connected</string>
+  <string name="activity_state_disconnected">Disconnected</string>
+  <string name="activity_state_not_used">Not in use</string>
+  <string name="activity_state_roaming">Roaming</string>
+  <string name="activity_state_home">Home network</string>
+  <string name="activity_state_vpn_blocks">Blocking Wi-Fi calling</string>
+  <string name="activity_state_vpn_clear">Not blocking</string>
+  <string name="activity_state_repair_idle">Off or waiting</string>
+  <string name="activity_state_unknown">Unknown</string>
+  <string name="activity_state_no_data">No data</string>
+
+  <!-- Event log -->
+  <string name="activity_events_title">Events</string>
+  <string name="activity_search_hint">Search events</string>
+  <string name="activity_search_clear">Clear search</string>
+  <string name="activity_filter_failures">Failures</string>
+  <string name="activity_filter_repairs">Repairs</string>
+  <string name="activity_filter_user_actions">Your actions</string>
+  <string name="activity_today">Today</string>
+  <string name="activity_yesterday">Yesterday</string>
+  <string name="activity_event_ok">Succeeded</string>
+  <string name="activity_show_details">Show details</string>
+  <string name="activity_hide_details">Hide details</string>
+  <string name="activity_no_matches">No matching events</string>
+  <string name="activity_no_matches_body">Try other filters or a longer period.</string>
+  <string name="activity_clear_filters">Clear filters</string>
+  <string name="activity_no_events">No events in this period</string>
+  <string name="activity_no_events_body">The daemon records an event whenever it changes a setting.</string>
+
+  <!-- Empty page -->
+  <string name="activity_empty_title">No activity yet</string>
+  <string name="activity_empty_body">Activity appears once the daemon observes a confirmed SIM pair.</string>
+  <string name="activity_unavailable_title">Activity is unavailable</string>
+</resources>
