@@ -205,12 +205,24 @@ class XsimDaemonEngine(
             supportsRecovery = true,
             confirmedCallingSubId = pair?.calling,
             managedCarrierRoles = config.state.roles,
+            detailObservedAtMs = nowMsFn(),
+            supportsObservation = true,
         )
     }
 
     fun getStatusJson(uid: Int): String {
         auth(uid)
         return synchronized(lock) { StatusJsonCodec.encodeSnapshot(snapshot()) }
+    }
+
+    fun refreshStatus(uid: Int): String = getStatusJson(uid)
+
+    fun getTimelineJson(
+        uid: Int,
+        sinceMs: Long,
+    ): String {
+        auth(uid)
+        return StatusJsonCodec.encodeTimeline(emptyList())
     }
 
     fun runFixAll(uid: Int): String {

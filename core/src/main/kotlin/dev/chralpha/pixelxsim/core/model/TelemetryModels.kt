@@ -51,7 +51,47 @@ data class SimStatus(
     val imsTechCode: Int = -1,
     val iwlan: IwlanSubState? = null,
     val error: String? = null,
+    val operatorName: String? = null,
+    val roaming: Boolean? = null,
+    /** `TelephonyManager.NETWORK_TYPE_*`; 0 when unknown. */
+    val dataNetworkType: Int = 0,
+    /** `TelephonyManager.NETWORK_TYPE_*`; 0 when unknown. */
+    val voiceNetworkType: Int = 0,
+    /** Signal bars 0..4 as reported by the platform. */
+    val signalLevel: Int? = null,
 )
+
+/** Backup calls can reach this SIM: IMS is registered over a technology whose transport is up. */
+fun SimStatus.backupCallingReady(): Boolean =
+    imsRegistered == true &&
+        when (ImsTech.fromCode(imsTechCode)) {
+            ImsTech.LTE, ImsTech.NR, ImsTech.THREE_G -> true
+            ImsTech.WIFI, ImsTech.CROSS_SIM -> iwlan?.epdgConnected != false
+            ImsTech.UNKNOWN -> false
+        }
+
+enum class RadioGeneration {
+    UNKNOWN,
+    G2,
+    G3,
+    LTE,
+    NR,
+    IWLAN,
+    ;
+
+    companion object {
+        /** Maps `TelephonyManager.NETWORK_TYPE_*` values. */
+        fun fromNetworkType(type: Int): RadioGeneration =
+            when (type) {
+                1, 2, 4, 7, 11, 16 -> G2
+                3, 5, 6, 8, 9, 10, 12, 14, 15, 17 -> G3
+                13, 19 -> LTE
+                20 -> NR
+                18 -> IWLAN
+                else -> UNKNOWN
+            }
+    }
+}
 
 @Serializable
 data class HealEvent(
@@ -89,6 +129,9 @@ data class DaemonSnapshot(
     val confirmedCallingSubId: Int? = null,
     val managedCarrierRoles: Map<Int, Boolean> = emptyMap(),
     val error: String? = null,
+    /** When the dumpsys-backed fields (iwlan, VPNs, CarrierConfig, exclusions) were last read. */
+    val detailObservedAtMs: Long = 0L,
+    val supportsObservation: Boolean = false,
 )
 
 object StatusJsonCodec {
@@ -105,4 +148,12 @@ object StatusJsonCodec {
     fun encodeEvents(events: List<HealEvent>): String = json.encodeToString(events)
 
     fun decodeEvents(value: String): List<HealEvent> = json.decodeFromString(value)
+
+    fun encodeTimeline(entries: List<TimelineEntry>): String = json.encodeToString(entries)
+
+    fun decodeTimeline(value: String): List<TimelineEntry> = json.decodeFromString(value)
+
+    fun encodeAlert(alert: StatusAlert): String = json.encodeToString(alert)
+
+    fun decodeAlert(value: String): StatusAlert = json.decodeFromString(value)
 }

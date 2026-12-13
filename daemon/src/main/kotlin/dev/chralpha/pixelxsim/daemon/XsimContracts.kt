@@ -8,6 +8,9 @@ object XsimContracts {
     const val BINDER_METHOD_DELIVER = "deliverBinder"
     const val BINDER_METHOD_CONTROL = "controlState"
     const val EXTRA_CONTROL_STATE = "xsim_control_state"
+
+    /** Daemon → app provider call; `arg` is a JSON-encoded StatusAlert. */
+    const val BINDER_METHOD_ALERT = "statusAlert"
     const val EXTRA_DAEMON_BINDER = "xsim_daemon_binder"
     const val EXTRA_CLIENT_TOKEN_BINDER = "xsim_client_token_binder"
 
